@@ -10,6 +10,7 @@
 //! Inspirado em: Xbox Dashboard, Apple macOS, EGO Browser
 
 pub mod app;
+pub mod egui_app;
 pub mod theme;
 pub mod profiles;
 pub mod graphics;
