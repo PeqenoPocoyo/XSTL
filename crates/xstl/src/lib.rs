@@ -28,6 +28,8 @@ pub mod resolver;
 pub mod rpf;
 mod rpf_probe;
 pub mod shaders;
+pub mod audio;
+pub mod graphics;
 pub mod ui;
 pub mod upscaling;
 #[cfg(test)]
