@@ -29,6 +29,7 @@ pub mod rpf;
 mod rpf_probe;
 pub mod shaders;
 pub mod ui;
+pub mod upscaling;
 #[cfg(test)]
 mod source_hash;
 pub mod state;
