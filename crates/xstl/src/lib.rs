@@ -21,6 +21,7 @@ pub mod inspect;
 pub mod launcher;
 pub mod loader;
 pub mod modules;
+pub mod performance;
 pub mod pe;
 pub mod preflight;
 pub mod report;

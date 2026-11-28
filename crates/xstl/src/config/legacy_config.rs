@@ -75,6 +75,40 @@ pub struct Config {
     /// How far the right stick goes for a mouse speed: 1.0 = full deflection at 4000 mouse
     /// counts a second.
     pub mouse_sensitivity: f32,
+    /// Performance configuration (shader/pipeline compilation).
+    #[serde(default)]
+    pub performance: PerformanceConfig,
+}
+
+/// Performance configuration for shader/pipeline compilation.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PerformanceConfig {
+    /// Number of compile threads (0 = auto, default: number of CPU cores).
+    pub compile_threads: u32,
+    /// Max RAM usage percent before pausing (0 = no limit).
+    pub max_ram_percent: u32,
+    /// Number of PSOs to process per batch.
+    pub batch_size: u32,
+    /// Delay between batches in milliseconds.
+    pub batch_delay_ms: u32,
+    /// Cache PSOs in disk (avoid recompilation).
+    pub psa_cache: bool,
+    /// Throttle CPU usage (0-100%, 0 = no throttle).
+    pub cpu_throttle_percent: u32,
+}
+
+impl Default for PerformanceConfig {
+    fn default() -> Self {
+        Self {
+            compile_threads: 0,
+            max_ram_percent: 80,
+            batch_size: 100,
+            batch_delay_ms: 500,
+            psa_cache: true,
+            cpu_throttle_percent: 0,
+        }
+    }
 }
 
 impl Config {
@@ -191,6 +225,7 @@ impl Default for Config {
             keyboard_mouse: true,
             input_profile: Default::default(),
             mouse_sensitivity: 1.0,
+            performance: PerformanceConfig::default(),
         }
     }
 }
