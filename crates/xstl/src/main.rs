@@ -84,11 +84,15 @@ fn main() {
         Some("shaders") if args.len() >= 2 => xstl::shaders::run(&PathBuf::from(&args[1]), &args[2..]),
         Some("pso-precompile") if args.len() >= 2 => xstl::shaders::pso_precompile(&PathBuf::from(&args[1]), &args[2..]),
         Some("rpf") if args.len() >= 2 => xstl::rpf::run(&PathBuf::from(&args[1]), &args[2..]),
+        Some("ui") => xstl::ui::egui_app::run_ui().map(|_| 0).unwrap_or(1),
         Some("--version") | Some("-V") => {
             println!("xstl {}", env!("CARGO_PKG_VERSION"));
             0
         }
-        None if started_by_double_click() => run_picked_game(),
+        None if started_by_double_click() => {
+            // Open UI instead of picking a game
+            xstl::ui::egui_app::run_ui().map(|_| 0).unwrap_or_else(|_| run_picked_game())
+        }
         _ => {
             print!("{HELP}");
             if args.is_empty() || args[0] == "--help" || args[0] == "-h" {

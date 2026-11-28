@@ -13,6 +13,7 @@ pub mod app;
 pub mod egui_app;
 pub mod theme;
 pub mod xbox_mode;
+pub mod xbox_mode_ffi;
 pub mod profiles;
 pub mod graphics;
 pub mod game_selector;

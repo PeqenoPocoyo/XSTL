@@ -63,46 +63,23 @@ impl XboxModeInfo {
         }
     }
     
-    /// Ativa o Xbox Mode (simula Win+F11)
+    /// Ativa o Xbox Mode (via SendInput Win+F11)
     pub fn activate(&self) -> Result<(), String> {
         if !self.fse_available {
             return Err("Xbox Mode not available".to_string());
         }
         
-        // Simular Win+F11 via PowerShell
-        // Win+F11 = ativa/desativa Xbox Full Screen Experience
-        let result = Command::new("powershell")
-            .args(&["-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^{F11}')"])
-            .output();
-        
-        // Nota: SendKeys pode não funcionar com Win key. 
-        // Alternativa: usar user32.dll SendInput via FFI
-        // Por enquanto, informar o usuário para pressionar Win+F11 manualmente
-        
-        // Após ativar, aguardar e recuperar foco
-        thread::sleep(Duration::from_millis(2000));
-        
-        // Fechar processo do Xbox app
-        self.close_xbox_app();
-        
-        // Recuperar foco para XSTL
-        self.focus_xstl();
-        
-        Ok(())
+        // Enviar Win+F11 via FFI (user32.dll SendInput)
+        crate::ui::xbox_mode_ffi::activate_xbox_mode()
     }
     
-    /// Desativa o Xbox Mode
+    /// Desativa o Xbox Mode (via SendInput Win+F11)
     pub fn deactivate(&self) -> Result<(), String> {
         if !self.fse_available {
             return Err("Xbox Mode not available".to_string());
         }
         
-        // Simular Win+F11 novamente
-        let _ = Command::new("powershell")
-            .args(&["-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^{F11}')"])
-            .output();
-        
-        Ok(())
+        crate::ui::xbox_mode_ffi::deactivate_xbox_mode()
     }
     
     /// Instala o Xbox app (via Microsoft Store)
@@ -114,26 +91,19 @@ impl XboxModeInfo {
         Ok(())
     }
     
-    /// Fecha o processo do Xbox app
+    /// Fecha o processo do Xbox app (via taskkill)
     pub fn close_xbox_app(&self) {
-        let _ = Command::new("taskkill")
-            .args(&["/IM", "XboxApp.exe", "/F"])
-            .output();
-        let _ = Command::new("taskkill")
-            .args(&["/IM", "Xbox.exe", "/F"])
-            .output();
-        let _ = Command::new("taskkill")
-            .args(&["/IM", "XboxPcApp.exe", "/F"])
-            .output();
+        crate::ui::xbox_mode_ffi::kill_process("XboxApp.exe").ok();
+        crate::ui::xbox_mode_ffi::kill_process("Xbox.exe").ok();
+        crate::ui::xbox_mode_ffi::kill_process("XboxPcApp.exe").ok();
     }
     
-    /// Recupera foco para a janela do XSTL
+    /// Recupera foco para a janela do XSTL (via FFI)
     pub fn focus_xstl(&self) {
-        // TODO: Usar SetForegroundWindow via FFI
-        // Por enquanto, usar PowerShell
-        let _ = Command::new("powershell")
-            .args(&["-Command", "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.Interaction]::AppActivate('XSTL')"])
-            .output();
+        let hwnd = crate::ui::xbox_mode_ffi::find_window("XSTL");
+        if !hwnd.is_null() {
+            crate::ui::xbox_mode_ffi::bring_to_front(hwnd);
+        }
     }
 }
 
