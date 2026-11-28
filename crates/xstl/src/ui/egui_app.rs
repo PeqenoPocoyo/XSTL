@@ -11,6 +11,7 @@ use crate::ui::game_selector::GameDetector;
 use crate::config::game_profile::GameProfile;
 use crate::config::legacy_config::Config;
 use eframe::egui;
+use std::os::windows::process::CommandExt;
 
 /// Estado da UI
 #[derive(Debug, Clone, PartialEq)]
@@ -106,6 +107,8 @@ pub struct EguiXstlApp {
     // Game
     pub selected_game: Option<String>,
     pub games: Vec<crate::ui::game_selector::DetectedGame>,
+    pub xbox_mode_info: Option<crate::ui::xbox_mode::XboxModeInfo>,
+    pub xbox_mode_cached: bool,
 }
 
 impl EguiXstlApp {
@@ -189,6 +192,8 @@ impl EguiXstlApp {
             
             selected_game: None,
             games: GameDetector::new().scan(),
+            xbox_mode_info: None,
+            xbox_mode_cached: false,
         }
     }
 }
@@ -257,7 +262,13 @@ impl EguiXstlApp {
     fn show_home(&mut self, ui: &mut egui::Ui) {
         ui.heading("Welcome to XSTL");
         ui.label("Xbox Series X|S games running natively on Windows PC");
-        ui.add_space(16.0);
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if ui.button("🔄 Rescan Games").clicked() {
+                self.games = GameDetector::new().scan();
+            }
+        });
+        ui.add_space(8.0);
         
         // Quick stats
         ui.group(|ui| {
@@ -286,12 +297,14 @@ impl EguiXstlApp {
         ui.label(egui::RichText::new("Detected Games").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
         ui.add_space(8.0);
         
-        let detector = GameDetector::new();
-        let games = detector.scan();
+        if self.games.is_empty() {
+            self.games = GameDetector::new().scan();
+        }
         
-        if games.is_empty() {
+        if self.games.is_empty() {
             ui.label("No games detected. Add game folders to scan paths in Settings.");
         } else {
+            let games = self.games.clone();
             for game in &games {
                 ui.group(|ui| {
                     ui.horizontal(|ui| {
@@ -320,7 +333,7 @@ impl EguiXstlApp {
                             self.ui_state = UiState::GameConfig;
                         }
                         if ui.button("▶ Launch").clicked() {
-                            // Launch game
+                            self.launch_game(&game.path.clone());
                         }
                     });
                 });
@@ -329,14 +342,28 @@ impl EguiXstlApp {
         }
     }
     
+    fn launch_game(&mut self, game_path: &std::path::PathBuf) {
+        // Launch game via launcher (spawns xstl run in a new console)
+        let xstl_exe = std::env::current_exe()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|_| "xstl.exe".to_string());
+        let game_path_str = game_path.display().to_string();
+        let _ = std::process::Command::new("cmd")
+            .args(&["/C", "start", "XSTL", &xstl_exe, "run", &game_path_str])
+            .creation_flags(0x08000000)  // CREATE_NO_WINDOW
+            .spawn();
+    }
+    
     fn show_game_selection(&mut self, ui: &mut egui::Ui) {
         ui.heading("Game Selection");
         ui.label("Select a game to configure and launch");
         ui.add_space(16.0);
         
-        let detector = GameDetector::new();
-        let games = detector.scan();
+        if self.games.is_empty() {
+            self.games = GameDetector::new().scan();
+        }
         
+        let games = self.games.clone();
         for game in &games {
             ui.group(|ui| {
                 ui.label(egui::RichText::new(&game.display_name).size(16.0));
@@ -348,7 +375,7 @@ impl EguiXstlApp {
                         self.ui_state = UiState::GameConfig;
                     }
                     if ui.button("Launch").clicked() {
-                        // Launch
+                        self.launch_game(&game.path.clone());
                     }
                 });
             });
@@ -763,7 +790,11 @@ impl EguiXstlApp {
         ui.label("Xbox Full Screen Experience (FSE) - Windows 11");
         ui.add_space(16.0);
         
-        let info = crate::ui::xbox_mode::XboxModeInfo::detect();
+        if !self.xbox_mode_cached {
+            self.xbox_mode_info = Some(crate::ui::xbox_mode::XboxModeInfo::detect());
+            self.xbox_mode_cached = true;
+        }
+        let info = self.xbox_mode_info.clone().unwrap();
         
         ui.group(|ui| {
             ui.label(egui::RichText::new("Status").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));

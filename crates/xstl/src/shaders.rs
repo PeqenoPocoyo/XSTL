@@ -2119,11 +2119,29 @@ impl ComputeCoverage<'_> {
 /// more than 3 GB of the commit the system has left for each.
 fn prepare_workers() -> usize {
     if let Some(n) = std::env::var("XSTL_PREPARE_WORKERS").ok().and_then(|v| v.parse::<usize>().ok()) {
-        return n.clamp(1, 32);
+        return n.clamp(1, 8);  // Hard cap at 8 (was 32 — filled 16 GB RAM)
     }
     let cores = std::env::var("XSTL_COMPILE_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4).min(8);
     let (used, limit) = crate::host::system_commit();
-    workers_for(cores, limit.saturating_sub(used))
+    let free_mb = limit.saturating_sub(used);
+    
+    // RAM limit: XSTL_MAX_RAM_PERCENT (default 75) — don't start workers that would exceed it
+    let max_ram_percent = std::env::var("XSTL_MAX_RAM_PERCENT").ok()
+        .and_then(|v| v.parse::<u32>().ok()).unwrap_or(75);
+    
+    // Each worker holds ~1.5 GiB of title data + compilation buffers; keep headroom.
+    let worker_footprint_mb: u64 = 1536;
+    let total_mib = crate::performance::memory_info().total_mib;
+    let max_workers_by_ram: usize = if max_ram_percent > 0 && max_ram_percent < 100 {
+        let usable_mib = total_mib * max_ram_percent as u64 / 100;
+        (usable_mib.saturating_sub(free_mb) / worker_footprint_mb).max(1) as usize
+    } else {
+        8
+    };
+    
+    // Final: cores-based, RAM-based, hard cap 4 workers (precompile is memory-bound)
+    let n = workers_for(cores, free_mb).min(max_workers_by_ram).min(4);
+    n.max(1)
 }
 
 /// The workers for `cores` logical processors (threads, not cores) and `free_mb` of commit left.
