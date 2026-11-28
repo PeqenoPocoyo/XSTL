@@ -343,15 +343,29 @@ impl EguiXstlApp {
     }
     
     fn launch_game(&mut self, game_path: &std::path::PathBuf) {
-        // Launch game via launcher (spawns xstl run in a new console)
+        // Launch the game in a new visible console window.
+        // Note: no CREATE_NO_WINDOW here — the game needs its own window.
         let xstl_exe = std::env::current_exe()
             .map(|p| p.display().to_string())
             .unwrap_or_else(|_| "xstl.exe".to_string());
         let game_path_str = game_path.display().to_string();
-        let _ = std::process::Command::new("cmd")
-            .args(&["/C", "start", "XSTL", &xstl_exe, "run", &game_path_str])
-            .creation_flags(0x08000000)  // CREATE_NO_WINDOW
+        
+        // Use cmd /c start with the xstl.exe directly (no title window needed)
+        let result = std::process::Command::new("cmd")
+            .args(&["/c", "start", "", &xstl_exe, "run", &game_path_str])
             .spawn();
+        
+        match result {
+            Ok(_) => {}
+            Err(e) => {
+                // Fallback: run xstl.exe directly (inherits our console)
+                let _ = std::process::Command::new(&xstl_exe)
+                    .arg("run")
+                    .arg(&game_path_str)
+                    .spawn();
+                eprintln!("launch via cmd failed ({}), tried direct spawn", e);
+            }
+        }
     }
     
     fn show_game_selection(&mut self, ui: &mut egui::Ui) {
