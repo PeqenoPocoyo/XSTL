@@ -1,16 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/xstl-core",
-    "crates/xstl-pe",
-    "crates/xstl-memory",
-    "crates/xstl-graphics",
-    "crates/xstl-storage",
-    "crates/xstl-audio",
-    "crates/xstl-input",
-    "crates/xstl-upscaling",
-    "crates/xstl-ui",
-    "crates/xstl-cli",
+    "crates/xstl",
 ]
 
 [workspace.package]
