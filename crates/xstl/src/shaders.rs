@@ -787,7 +787,12 @@ fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) {
 fn analyze(input: &Input, recomp_on: bool, keep: usize, iface_on: bool) -> Agg {
     let n = input.len();
     let next = AtomicUsize::new(0);
-    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(32);
+    // Respect XSTL_COMPILE_THREADS env var (default: 4 to avoid overwhelming the system)
+    let threads = std::env::var("XSTL_COMPILE_THREADS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(4)
+        .min(8);
     let parts: Vec<Agg> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..threads)
             .map(|_| {
@@ -1363,7 +1368,7 @@ fn pipeline_threads() -> usize {
         return threads.max(1);
     }
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let cores = std::env::var("XSTL_COMPILE_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4).min(8);
     let mut memory: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
     memory.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
     let memory_gb = (unsafe { GlobalMemoryStatusEx(&mut memory) } != 0).then_some(memory.ullTotalPhys >> 30);
@@ -2116,7 +2121,7 @@ fn prepare_workers() -> usize {
     if let Some(n) = std::env::var("XSTL_PREPARE_WORKERS").ok().and_then(|v| v.parse::<usize>().ok()) {
         return n.clamp(1, 32);
     }
-    let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let cores = std::env::var("XSTL_COMPILE_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4).min(8);
     let (used, limit) = crate::host::system_commit();
     workers_for(cores, limit.saturating_sub(used))
 }
@@ -2421,7 +2426,7 @@ fn merge_staged_history(
 /// for on every processor.
 fn shaders_by_key(inputs: &[Input], wanted: HashSet<u64>, progress: &LaunchPreparation) -> std::collections::HashMap<u64, Vec<u8>> {
     let found = Mutex::new(std::collections::HashMap::new());
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let threads = std::env::var("XSTL_COMPILE_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4).min(8);
     for input in inputs {
         let next = AtomicUsize::new(0);
         std::thread::scope(|s| {
@@ -2914,7 +2919,7 @@ fn compile_samples(samples: &[(String, String, &'static str)]) -> (usize, Vec<St
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
     let times: Mutex<Vec<(f64, usize, String)>> = Mutex::new(Vec::new());
-    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(16);
+    let threads = std::env::var("XSTL_COMPILE_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4).min(8);
     let parts: Vec<(usize, Vec<String>)> = std::thread::scope(|s| {
         let hs: Vec<_> = (0..threads)
             .map(|_| {
@@ -3629,7 +3634,7 @@ fn direct_sweep(input: &Input, opts: &ShadersOptions, t0: std::time::Instant) ->
     let threads = opts
         .threads
         .map(|v| v.max(1))
-        .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8));
+        .unwrap_or_else(|| std::env::var("XSTL_COMPILE_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4).min(8));
     let trace = opts.trace;
     // big programs translate slowly (SSA over every guarded access): skip above the cap,
     // give up on one after the timeout (its thread is left to finish; the process ends soon)

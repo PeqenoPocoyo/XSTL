@@ -409,7 +409,7 @@ const WANTED_AT_ONCE: usize = 6;
 pub fn compile_threads() -> usize {
     static N: OnceLock<usize> = OnceLock::new();
     *N.get_or_init(|| {
-        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let cores: usize = std::env::var("XSTL_COMPILE_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4).min(8);
         std::env::var("XSTL_DXC_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(cores.saturating_sub(1)).clamp(1, 64)
     })
 }
