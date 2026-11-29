@@ -101,10 +101,6 @@ impl GpuInfo {
     
     /// Verifica se MFG (Multi-Frame Generation) é suportado
     pub fn mfg_supported(&self) -> bool {
-        // MFG requer:
-        // - GPU com suporte a frame generation
-        // - Upscaler ativo (FSR/DLSS/XeSS)
-        // - OptiScaler ou SDK nativo
         self.supports_frame_gen || self.supports_fsr4 || self.supports_dlss || self.supports_xess
     }
 }
@@ -139,19 +135,15 @@ impl DlssFfi {
     
     /// Carrega DLLs e resolve funções
     pub fn load(&mut self, base_path: &str) -> Result<(), String> {
-        // Carregar sl.common.dll
         let sl_common_path = format!("{}\\sl.common.dll", base_path);
         self.sl_common = load_library(&sl_common_path)?;
         
-        // Carregar sl.dlss.dll
         let sl_dlss_path = format!("{}\\sl.dlss.dll", base_path);
         self.sl_dlss = load_library(&sl_dlss_path)?;
         
-        // Carregar nvngx_dlss.dll
         let nvngx_path = format!("{}\\nvngx_dlss.dll", base_path);
         self.nvngx_dlss = load_library(&nvngx_path)?;
         
-        // Resolver funções
         self.slInit = Some(unsafe { std::mem::transmute(get_proc_address(self.sl_common, "slInit")?) });
         self.slShutdown = Some(unsafe { std::mem::transmute(get_proc_address(self.sl_common, "slShutdown")?) });
         self.slSetD3DDevice = Some(unsafe { std::mem::transmute(get_proc_address(self.sl_common, "slSetD3DDevice")?) });
@@ -186,9 +178,9 @@ impl DlssFfi {
         free_library(self.sl_common);
         free_library(self.sl_dlss);
         free_library(self.nvngx_dlss);
-        self.sl_common = std::ptr::null_mut();
-        self.sl_dlss = std::ptr::null_mut();
-        self.nvngx_dlss = std::ptr::null_mut();
+        self.sl_common = ptr::null_mut();
+        self.sl_dlss = ptr::null_mut();
+        self.nvngx_dlss = ptr::null_mut();
     }
 }
 
@@ -205,7 +197,7 @@ pub struct XessFfi {
 impl XessFfi {
     pub fn new() -> Self {
         Self {
-            libxess: std::ptr::null_mut(),
+            libxess: ptr::null_mut(),
             xessD3D12CreateContext: None,
             xessDestroyContext: None,
             xessSetVelocityScale: None,
@@ -230,7 +222,7 @@ impl XessFfi {
     
     /// Inicializa contexto XeSS
     pub fn init(&self, device: *mut c_void) -> Result<*mut c_void, String> {
-        let mut context = std::ptr::null_mut();
+        let mut context = ptr::null_mut();
         if let Some(create) = self.xessD3D12CreateContext {
             let result = unsafe { create(device, &mut context) };
             if result != 0 {
@@ -243,7 +235,7 @@ impl XessFfi {
     /// Libera recursos
     pub fn unload(&mut self) {
         free_library(self.libxess);
-        self.libxess = std::ptr::null_mut();
+        self.libxess = ptr::null_mut();
     }
 }
 
@@ -260,7 +252,7 @@ pub struct Fsr4Ffi {
 impl Fsr4Ffi {
     pub fn new() -> Self {
         Self {
-            fsr4_dll: std::ptr::null_mut(),
+            fsr4_dll: ptr::null_mut(),
             ffxCreateContext: None,
             ffxDestroyContext: None,
             ffxConfigure: None,
@@ -286,7 +278,7 @@ impl Fsr4Ffi {
     /// Libera recursos
     pub fn unload(&mut self) {
         free_library(self.fsr4_dll);
-        self.fsr4_dll = std::ptr::null_mut();
+        self.fsr4_dll = ptr::null_mut();
     }
 }
 
@@ -299,14 +291,5 @@ pub fn auto_detect_and_select_upscaling() -> (GpuInfo, String) {
 
 /// Verifica se MFG (Multi-Frame Generation) é suportado
 pub fn mfg_supported(gpu: &GpuInfo) -> bool {
-    // MFG requer:
-    // 1. Upscaler ativo (FSR/DLSS/XeSS)
-    // 2. GPU com suporte a frame generation
-    // 3. OptiScaler ou SDK nativo
-    
-    // Para RX 7600 (RDNA3), FSR 4 nativo suporta FG via OptiScaler
-    // Para RTX 40xx, DLSS FG nativo
-    // Para Arc, XeSS FG nativo
-    
     gpu.supports_fsr4 || gpu.supports_dlss || gpu.supports_xess
 }
