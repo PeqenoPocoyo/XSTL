@@ -1,10 +1,10 @@
-//! XSTL UI — redesenhada, funcional, cores sólidas
+//! XSTL UI — Interface gráfica real com egui
 //!
-//! Telas: Início, Jogos, Gráficos, Performance, Sobre.
-//! Configurações são salvas em xstl.toml e aplicadas no launch.
+//! Inspirada na OS do Xbox, toque moderno.
 
 use crate::ui::theme::XstlTheme;
 use crate::ui::game_selector::GameDetector;
+use crate::cpu_detect::CpuInfo;
 use eframe::egui;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -24,24 +24,24 @@ pub struct EguiXstlApp {
     pub games: Vec<crate::ui::game_selector::DetectedGame>,
     pub scanning: bool,
 
-    // Config gráfica (aplicada no launch via env + xstl.toml)
+    // Config gráfica
     pub resolution_w: u32,
     pub resolution_h: u32,
     pub ray_tracing: bool,
-    pub upscaling: usize, // 0=Auto,1=FSR4,2=FSR3,3=DLSS,4=XeSS,5=Off
+    pub upscaling: usize,
     pub frame_gen: bool,
-    pub antilag: usize,   // 0=Off,1=AntiLag2,2=Reflex,3=ReflexBoost
+    pub antilag: usize,
     pub compile_threads: u32,
     pub max_ram: u32,
     pub workers: u32,
     pub kb_mouse: bool,
 
-    // GPU info (real)
+    // GPU/CPU
     pub gpu_name: String,
     pub gpu_vendor: String,
     pub gpu_vram_mb: u32,
     pub gpu_detected: bool,
-    pub cpu_info: Option<crate::cpu_detect::CpuInfo>,
+    pub cpu_info: Option<CpuInfo>,
     pub cpu_detected: bool,
 
     // Status
@@ -90,64 +90,45 @@ impl EguiXstlApp {
         self.toast = Some((msg.into(), self.theme.err));
     }
 
-    /// Salva a configuração atual no xstl.toml do título
+    fn detect_gpu(&mut self) {
+        if self.gpu_detected { return; }
+        if let Ok(out) = std::process::Command::new("powershell")
+            .args(&["-NoProfile", "-Command",
+                "Get-CimInstance Win32_VideoController | Select-Object -First 1 Name,AdapterRAM | ConvertTo-Json -Compress"])
+            .output()
+        {
+            let json = String::from_utf8_lossy(&out.stdout);
+            if let Some(n) = extract_json_str(&json, "Name") { self.gpu_name = n; }
+            if let Some(r) = extract_json_u64(&json, "AdapterRAM") { self.gpu_vram_mb = (r / (1024 * 1024)) as u32; }
+            let l = self.gpu_name.to_lowercase();
+            self.gpu_vendor = if l.contains("nvidia") || l.contains("geforce") { "NVIDIA" }
+                else if l.contains("amd") || l.contains("radeon") { "AMD" }
+                else if l.contains("intel") { "Intel" }
+                else { "Desconhecido" }.to_string();
+            self.gpu_detected = true;
+        }
+    }
+
+    fn detect_cpu(&mut self) {
+        if self.cpu_detected { return; }
+        self.cpu_info = Some(CpuInfo::detect());
+        self.cpu_detected = true;
+    }
+
     fn save_config(&mut self, game_path: &std::path::Path) {
-        let title_dir = game_path
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| "Unknown".to_string());
-        let data_root = std::env::var("XSTL_DATA_ROOT")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|_| {
-                dirs_home()
-                    .join("AppData")
-                    .join("Local")
-                    .join("xstl")
-                    .join(&title_dir)
-            });
+        let title_dir = game_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Unknown".to_string());
+        let data_root = std::env::var("XSTL_DATA_ROOT").map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| dirs_home().join("AppData").join("Local").join("xstl").join(&title_dir));
         let cfg_path = data_root.join("xstl.toml");
         let _ = std::fs::create_dir_all(&data_root);
 
         let upscaling_name = ["auto", "fsr31", "fsr22", "dlss", "xess", "off"][self.upscaling];
-        let antilag_name = ["off", "antilag2", "reflex", "reflexboost"][self.antilag];
-
         let content = format!(
-            r#"# Gerado pelo XSTL
-device_type = "anaconda"
-gamertag = "Player"
-sandbox_id = "RETAIL"
-title_memory = "auto"
-graphics = "d3d12"
-raytracing = "{rt}"
-window_width = {w}
-window_height = {h}
-keyboard_mouse = {kbm}
-
-[performance]
-compile_threads = {ct}
-max_ram_percent = {mr}
-batch_size = 50
-batch_delay_ms = 500
-psa_cache = true
-
-[upscaling]
-technology = "{up}"
-frame_generation = {fg}
-
-[antilag]
-mode = "{al}"
-"#,
-            rt = if self.ray_tracing { "on" } else { "off" },
-            w = self.resolution_w,
-            h = self.resolution_h,
-            kbm = self.kb_mouse,
-            ct = self.compile_threads,
-            mr = self.max_ram,
-            up = upscaling_name,
-            fg = self.frame_gen,
-            al = antilag_name,
+            "device_type = \"anaconda\"\ngamertag = \"Player\"\nsandbox_id = \"RETAIL\"\ntitle_memory = \"auto\"\ngraphics = \"d3d12\"\nraytracing = \"{}\"\nwindow_width = {}\nwindow_height = {}\nkeyboard_mouse = {}\n\n[performance]\ncompile_threads = {}\nmax_ram_percent = {}\nbatch_size = 50\nbatch_delay_ms = 500\npsa_cache = true\n\n[upscaling]\ntechnology = \"{}\"\nframe_generation = {}\n",
+            if self.ray_tracing { "on" } else { "off" },
+            self.resolution_w, self.resolution_h, self.kb_mouse,
+            self.compile_threads, self.max_ram, upscaling_name, self.frame_gen,
         );
-
         match std::fs::write(&cfg_path, content) {
             Ok(_) => self.toast_ok(format!("Config salva: {}", cfg_path.display())),
             Err(e) => self.toast_err(format!("Erro ao salvar: {}", e)),
@@ -155,17 +136,9 @@ mode = "{al}"
     }
 
     fn launch_game(&mut self, game_path: &std::path::PathBuf) {
-        // 1. Salva config no xstl.toml
         self.save_config(game_path);
-
-        // 2. Monta env vars de upscaling/antilag
         let upscaling_name = ["auto", "fsr4", "fsr31", "dlss", "xess", "off"][self.upscaling];
-        let antilag_name = ["", "antilag2", "reflex", "reflexboost"][self.antilag];
-        let xstl_exe = std::env::current_exe()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|_| "xstl.exe".to_string());
-
-        // 3. Spawn via cmd /c start (janela visível)
+        let xstl_exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "xstl.exe".to_string());
         let result = std::process::Command::new("cmd")
             .args(&["/c", "start", "", &xstl_exe, "run", &game_path.display().to_string()])
             .env("XSTL_COMPILE_THREADS", self.compile_threads.to_string())
@@ -176,55 +149,12 @@ mode = "{al}"
             .env("XSTL_RAYTRACING", if self.ray_tracing { "on" } else { "off" })
             .env("XSTL_KEYBOARD_MOUSE", if self.kb_mouse { "1" } else { "0" })
             .spawn();
-
         match result {
-            Ok(_) => {
-                let extra = if antilag_name.is_empty() {
-                    String::new()
-                } else {
-                    format!(" + {}", antilag_name)
-                };
-                self.toast_ok(format!("Iniciando{}…", extra));
-            }
+            Ok(_) => self.toast_ok("Iniciando jogo…"),
             Err(e) => {
-                let _ = std::process::Command::new(&xstl_exe)
-                    .arg("run")
-                    .arg(game_path.display().to_string())
-                    .spawn();
-                self.toast_err(format!("Erro ao iniciar: {}", e));
+                let _ = std::process::Command::new(&xstl_exe).arg("run").arg(game_path.display().to_string()).spawn();
+                self.toast_err(format!("Erro: {}", e));
             }
-        }
-    }
-
-    fn detect_gpu(&mut self) {
-        // Detecta GPU via PowerShell (CIM) — uma vez só
-        if self.gpu_detected {
-            return;
-        }
-        if let Ok(out) = std::process::Command::new("powershell")
-            .args(&["-NoProfile", "-Command",
-                "Get-CimInstance Win32_VideoController | Select-Object -First 1 Name,AdapterRAM,VideoProcessor | ConvertTo-Json -Compress"])
-            .output()
-        {
-            let json = String::from_utf8_lossy(&out.stdout);
-            // parse simples sem serde_json
-            if let Some(n) = extract_json_str(&json, "Name") {
-                self.gpu_name = n;
-            }
-            if let Some(r) = extract_json_u64(&json, "AdapterRAM") {
-                self.gpu_vram_mb = (r / (1024 * 1024)) as u32;
-            }
-            let lname = self.gpu_name.to_lowercase();
-            self.gpu_vendor = if lname.contains("nvidia") || lname.contains("geforce") {
-                "NVIDIA"
-            } else if lname.contains("amd") || lname.contains("radeon") {
-                "AMD"
-            } else if lname.contains("intel") {
-                "Intel"
-            } else {
-                "Desconhecido"
-            }.to_string();
-            self.gpu_detected = true;
         }
     }
 }
@@ -245,10 +175,7 @@ fn extract_json_u64(json: &str, key: &str) -> Option<u64> {
 }
 
 fn dirs_home() -> std::path::PathBuf {
-    std::env::var("USERPROFILE")
-        .ok()
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("C:\\"))
+    std::env::var("USERPROFILE").ok().map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("C:\\"))
 }
 
 impl eframe::App for EguiXstlApp {
@@ -257,11 +184,9 @@ impl eframe::App for EguiXstlApp {
         self.detect_cpu();
         let t = self.theme.clone();
 
-        // ===== Barra superior =====
+        // Top bar
         egui::TopBottomPanel::top("top")
-            .frame(egui::Frame::none()
-                .fill(t.bg_panel)
-                .inner_margin(egui::Margin::symmetric(22.0, 14.0)))
+            .frame(egui::Frame::none().fill(t.bg_panel).inner_margin(egui::Margin::symmetric(22.0, 14.0)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new("XSTL").strong().size(22.0).color(t.accent));
@@ -269,54 +194,42 @@ impl eframe::App for EguiXstlApp {
                     ui.label(egui::RichText::new("Xbox Series → PC").size(13.0).color(t.text_low));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if self.gpu_detected {
-                            ui.label(egui::RichText::new(format!(
-                                "{} · {} MB", self.gpu_name, self.gpu_vram_mb))
-                                .size(12.0).color(t.text_low));
+                            ui.label(egui::RichText::new(format!("{} · {} MB", self.gpu_name, self.gpu_vram_mb)).size(12.0).color(t.text_low));
                         }
                     });
                 });
             });
 
-        // ===== Menu lateral =====
+        // Sidebar
         egui::SidePanel::left("nav")
-            .frame(egui::Frame::none()
-                .fill(t.bg_panel)
-                .inner_margin(egui::Margin::symmetric(14.0, 16.0)))
+            .frame(egui::Frame::none().fill(t.bg_panel).inner_margin(egui::Margin::symmetric(14.0, 16.0)))
             .min_width(200.0)
             .show(ctx, |ui| {
-                for (label, page) in [
-                    ("Início", Page::Home),
-                    ("Jogos", Page::Games),
-                    ("Gráficos", Page::Graphics),
-                    ("Performance", Page::Performance),
-                    ("Sobre", Page::About),
-                ] {
+                ui.add_space(8.0);
+                for (label, page) in [("Início", Page::Home), ("Jogos", Page::Games), ("Gráficos", Page::Graphics), ("Performance", Page::Performance), ("Sobre", Page::About)] {
                     ui.add_space(4.0);
-                    let sel = self.page == page;
-                    if ui.add(t.pill(label, sel, None)).clicked() {
+                    if ui.add(t.pill(label, self.page == page, None)).clicked() {
                         self.page = page;
                     }
                 }
             });
 
-        // ===== Conteúdo =====
+        // Central
         egui::CentralPanel::default()
-            .frame(egui::Frame::none()
-                .fill(t.bg_void)
-                .inner_margin(egui::Margin::symmetric(24.0, 20.0)))
+            .frame(egui::Frame::none().fill(t.bg_void).inner_margin(egui::Margin::symmetric(24.0, 20.0)))
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     match self.page {
-                        Page::Home => self.page_home(ui),
-                        Page::Games => self.page_games(ui),
-                        Page::Graphics => self.page_graphics(ui),
-                        Page::Performance => self.page_performance(ui),
-                        Page::About => self.page_about(ui),
+                        Page::Home => self.page_home(ui, &t),
+                        Page::Games => self.page_games(ui, &t),
+                        Page::Graphics => self.page_graphics(ui, &t),
+                        Page::Performance => self.page_performance(ui, &t),
+                        Page::About => self.page_about(ui, &t),
                     }
                 });
             });
 
-        // ===== Toast =====
+        // Toast
         if let Some((msg, color)) = self.toast.clone() {
             egui::TopBottomPanel::bottom("toast")
                 .frame(egui::Frame::none().fill(t.bg_panel).inner_margin(egui::Margin::symmetric(22.0, 8.0)))
@@ -333,20 +246,12 @@ impl eframe::App for EguiXstlApp {
 }
 
 impl EguiXstlApp {
-    fn detect_cpu(&mut self) {
-        if self.cpu_detected { return; }
-        self.cpu_info = Some(crate::cpu_detect::CpuInfo::detect());
-        self.cpu_detected = true;
-    }
-
-    fn page_home(&mut self, ui: &mut egui::Ui) {
-        let t = self.theme.clone();
+    fn page_home(&mut self, ui: &mut egui::Ui, t: &XstlTheme) {
         ui.label(egui::RichText::new("Bem-vindo ao XSTL").strong().size(30.0).color(t.text_hi));
         ui.add_space(2.0);
         ui.label(egui::RichText::new("Jogos Xbox Series X|S rodando nativamente no seu PC.").size(15.0).color(t.text_mid));
         ui.add_space(14.0);
 
-        // Card GPU
         t.card_frame(t.bg_card).show(ui, |ui| {
             ui.set_width(ui.available_width() - 40.0);
             ui.label(egui::RichText::new("Seu sistema").strong().size(16.0).color(t.text_hi));
@@ -354,42 +259,26 @@ impl EguiXstlApp {
             if let Some(cpu) = &self.cpu_info {
                 ui.label(egui::RichText::new(format!("CPU: {}", cpu.name)).size(14.0).color(t.text_mid));
                 ui.label(egui::RichText::new(format!("     {} cores / {} threads, {} MHz", cpu.cores, cpu.threads, cpu.max_clock_mhz)).size(12.0).color(t.text_low));
-            } else {
-                ui.label(egui::RichText::new("CPU: detectando...").size(14.0).color(t.text_mid));
             }
             ui.add_space(4.0);
             ui.label(egui::RichText::new(format!("GPU: {} ({} MB VRAM)", self.gpu_name, self.gpu_vram_mb)).size(14.0).color(t.text_mid));
             ui.add_space(4.0);
-            let vendor_color = match self.gpu_vendor.as_str() {
-                "NVIDIA" => t.ok,
-                "AMD" => t.warn,
-                "Intel" => t.accent_blue,
-                _ => t.text_low,
-            };
-            ui.label(egui::RichText::new(format!("Vendor: {}", self.gpu_vendor)).size(12.0).color(vendor_color));
-            ui.add_space(4.0);
             let note = match self.gpu_vendor.as_str() {
-                "NVIDIA" => "DLSS disponivel. FSR tambem funciona.",
+                "NVIDIA" => "DLSS disponível. FSR também funciona.",
                 "AMD" => "FSR recomendado. Anti-Lag 2 se RDNA2+.",
-                "Intel" => "XeSS disponivel.",
+                "Intel" => "XeSS disponível.",
                 _ => "FSR recomendado.",
             };
             ui.label(egui::RichText::new(note).size(12.0).color(t.text_low));
         });
         ui.add_space(14.0);
 
-        // CTA
-        if ui.add(t.button_primary("Ver meus jogos")).clicked() {
-            self.page = Page::Games;
-        }
-
         if ui.add(t.button_primary("Ver meus jogos  →")).clicked() {
             self.page = Page::Games;
         }
     }
 
-    fn page_games(&mut self, ui: &mut egui::Ui) {
-        let t = self.theme.clone();
+    fn page_games(&mut self, ui: &mut egui::Ui, t: &XstlTheme) {
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Jogos").strong().size(26.0).color(t.text_hi));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -406,8 +295,10 @@ impl EguiXstlApp {
         ui.add_space(10.0);
 
         if self.games.is_empty() {
-            ui.label(egui::RichText::new("Nenhum jogo detectado. Clique em Procurar ou coloque o jogo em uma pasta conhecida.")
-                .size(14.0).color(t.text_mid));
+            self.games = GameDetector::new().scan();
+        }
+        if self.games.is_empty() {
+            ui.label(egui::RichText::new("Nenhum jogo detectado. Clique em Procurar ou coloque o jogo em uma pasta conhecida.").size(14.0).color(t.text_mid));
             return;
         }
 
@@ -440,8 +331,7 @@ impl EguiXstlApp {
         }
     }
 
-    fn page_graphics(&mut self, ui: &mut egui::Ui) {
-        let t = self.theme.clone();
+    fn page_graphics(&mut self, ui: &mut egui::Ui, t: &XstlTheme) {
         ui.label(egui::RichText::new("Gráficos").strong().size(26.0).color(t.text_hi));
         ui.add_space(10.0);
 
@@ -464,7 +354,7 @@ impl EguiXstlApp {
         });
         ui.add_space(10.0);
 
-        // Ray tracing (com bloqueio por VRAM)
+        // Ray tracing
         t.card_frame(t.bg_card).show(ui, |ui| {
             ui.set_width(ui.available_width() - 40.0);
             let rt_ok = self.gpu_vram_mb >= 8192 || self.gpu_vram_mb == 0;
@@ -481,7 +371,7 @@ impl EguiXstlApp {
         });
         ui.add_space(10.0);
 
-        // Upscaling — mutuamente exclusivo com frame gen
+        // Upscaling
         t.card_frame(t.bg_card).show(ui, |ui| {
             ui.set_width(ui.available_width() - 40.0);
             ui.label(egui::RichText::new("Upscaling").strong().size(15.0).color(t.text_hi));
@@ -492,14 +382,13 @@ impl EguiXstlApp {
                     if ui.add(t.pill(*label, self.upscaling == i, None)).clicked() {
                         self.upscaling = i;
                         if i == 5 {
-                            self.frame_gen = false; // FG exige upscaling
+                            self.frame_gen = false;
                             self.toast_warn("Frame Generation desligado (exige upscaling)");
                         }
                     }
                 }
             });
             ui.add_space(6.0);
-            // Lock icons para techs incompatíveis com a GPU
             ui.horizontal_wrapped(|ui| {
                 if self.gpu_vendor == "AMD" {
                     ui.label(egui::RichText::new("🔒 DLSS indisponível em GPU AMD").size(11.0).color(t.warn));
@@ -507,14 +396,11 @@ impl EguiXstlApp {
                 if self.gpu_vendor == "Intel" {
                     ui.label(egui::RichText::new("🔒 DLSS indisponível em GPU Intel").size(11.0).color(t.warn));
                 }
-                if self.gpu_vendor != "Intel" && !self.gpu_vendor.is_empty() {
-                    ui.label(egui::RichText::new("🔒 XeSS ideal em Intel Arc").size(11.0).color(t.text_low));
-                }
             });
         });
         ui.add_space(10.0);
 
-        // Frame Generation — bloqueado se upscaling off
+        // Frame Generation
         t.card_frame(t.bg_card).show(ui, |ui| {
             ui.set_width(ui.available_width() - 40.0);
             let up_on = self.upscaling != 5;
@@ -553,9 +439,7 @@ impl EguiXstlApp {
         });
         ui.add_space(16.0);
 
-        // Salvar
         if ui.add(t.button_primary("💾 Salvar configuração")).clicked() {
-            // Salva para o primeiro jogo detectado
             if let Some(g) = self.games.first().cloned() {
                 self.save_config(&g.path);
             } else {
@@ -564,8 +448,7 @@ impl EguiXstlApp {
         }
     }
 
-    fn page_performance(&mut self, ui: &mut egui::Ui) {
-        let t = self.theme.clone();
+    fn page_performance(&mut self, ui: &mut egui::Ui, t: &XstlTheme) {
         ui.label(egui::RichText::new("Performance").strong().size(26.0).color(t.text_hi));
         ui.label(egui::RichText::new("Limites de RAM e CPU para a pré-compilação de shaders/pipelines.").size(13.0).color(t.text_mid));
         ui.add_space(12.0);
@@ -616,8 +499,7 @@ impl EguiXstlApp {
         }
     }
 
-    fn page_about(&mut self, ui: &mut egui::Ui) {
-        let t = self.theme.clone();
+    fn page_about(&mut self, ui: &mut egui::Ui, t: &XstlTheme) {
         ui.label(egui::RichText::new("XSTL v0.1.0").strong().size(26.0).color(t.text_hi));
         ui.add_space(6.0);
         ui.label(egui::RichText::new("Camada de compatibilidade Xbox Series X|S → Windows.").size(14.0).color(t.text_mid));
