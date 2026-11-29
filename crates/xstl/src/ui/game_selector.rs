@@ -102,14 +102,26 @@ impl GameDetector {
     }
 }
 
-fn extract_attr(xml: &str, attr: &str) -> Option<String> {
-    let pattern = format!("{}=\"", attr);
+fn extract_attr(xml: &str, name: &str) -> Option<String> {
+    // 1. Tentar tag XML: <Name>value</Name>
+    let tag_open = format!("<{}>", name);
+    let tag_close = format!("</{}>", name);
+    if let Some(start) = xml.find(&tag_open) {
+        let start = start + tag_open.len();
+        if let Some(end) = xml[start..].find(&tag_close) {
+            return Some(xml[start..start + end].trim().to_string());
+        }
+    }
+    
+    // 2. Tentar atributo XML: Name="value"
+    let pattern = format!("{}=\"", name);
     if let Some(start) = xml.find(&pattern) {
         let start = start + pattern.len();
         if let Some(end) = xml[start..].find('"') {
             return Some(xml[start..start + end].to_string());
         }
     }
+    
     None
 }
 
