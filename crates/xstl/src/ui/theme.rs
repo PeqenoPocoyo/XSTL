@@ -1,151 +1,129 @@
-//! XSTL Modern Theme — Xbox OS inspirado com toque moderno
-//!
-//! Gradientes, glassmorphism, curvas XL, glow, transparência.
-//! Inspirado no Xbox Dashboard + Apple/EGO browser + fluent design.
+//! XSTL Theme — cores sólidas, sem bugs de translucidez
+//! Xbox-OS inspirado, escuro, limpo.
 
-use serde::{Deserialize, Serialize};
 
-/// Paleta Xbox-modern
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct XstlTheme {
-    // Fundos (gradiente vertical, escuro)
-    pub bg_top: [u8; 4],         // #0B0E14 — topo
-    pub bg_bottom: [u8; 4],      // #05070B — base
-    pub bg_glass: [u8; 4],       // rgba(255,255,255,0.045) — glass
-    pub bg_glass_hi: [u8; 4],    // rgba(255,255,255,0.10) — glass hover
-
-    // Accents (Xbox green → Microsoft blue)
-    pub accent_gradient: ([u8; 3], [u8; 3]),
-    pub accent_glow: [u8; 4],    // brilho do accent
-
-    // Texto
-    pub text_primary: [u8; 4],
-    pub text_secondary: [u8; 4],
-    pub text_tertiary: [u8; 4],
-
-    // Estados
-    pub success: [u8; 4],
-    pub warning: [u8; 4],
-    pub error: [u8; 4],
-    pub locked: [u8; 4],         // ícone de bloqueio
-
-    // Tipografia
-    pub font_family: String,
-    pub font_size_xs: f32,
-    pub font_size_sm: f32,
-    pub font_size_md: f32,
-    pub font_size_lg: f32,
-    pub font_size_xl: f32,
-    pub font_size_2xl: f32,
-    pub font_size_3xl: f32,
-
-    // Curvas XL (arredondamento estilo tiles Xbox)
-    pub radius_card: f32,        // 20px
-    pub radius_sm: f32,          // 10px
-    pub radius_pill: f32,        // 999px
-
-    // Espaçamento
-    pub spacing_xs: f32,
-    pub spacing_sm: f32,
-    pub spacing_md: f32,
-    pub spacing_lg: f32,
-    pub spacing_xl: f32,
-    pub spacing_2xl: f32,
+    pub bg_void: egui::Color32,       // fundo da janela
+    pub bg_panel: egui::Color32,       // painéis
+    pub bg_card: egui::Color32,        // cards
+    pub bg_card_hover: egui::Color32,  // cards hover
+    pub bg_input: egui::Color32,       // campos
+    
+    pub accent: egui::Color32,         // verde Xbox
+    pub accent_dim: egui::Color32,
+    pub accent_blue: egui::Color32,    // azul Microsoft
+    
+    pub text_hi: egui::Color32,
+    pub text_mid: egui::Color32,
+    pub text_low: egui::Color32,
+    
+    pub ok: egui::Color32,
+    pub warn: egui::Color32,
+    pub err: egui::Color32,
+    
+    pub radius: f32,
+    pub radius_sm: f32,
+    pub spacing: f32,
 }
 
 impl Default for XstlTheme {
     fn default() -> Self {
         Self {
-            bg_top: [11, 14, 20, 255],        // #0B0E14
-            bg_bottom: [5, 7, 11, 255],        // #05070B
-            bg_glass: [255, 255, 255, 12],     // 4.5% white
-            bg_glass_hi: [255, 255, 255, 26],  // 10% white (hover)
-
-            accent_gradient: ([16, 200, 120], [0, 120, 212]),
-            accent_glow: [16, 200, 120, 60],
-
-            text_primary: [240, 243, 248, 255],
-            text_secondary: [155, 163, 178, 255],
-            text_tertiary: [100, 108, 122, 255],
-
-            success: [48, 209, 88, 255],
-            warning: [255, 206, 32, 255],
-            error: [255, 69, 58, 255],
-            locked: [255, 206, 32, 200],
-
-            font_family: "Segoe UI Variable, SF Pro Display, Inter, system-ui".to_string(),
-            font_size_xs: 11.0,
-            font_size_sm: 13.0,
-            font_size_md: 15.0,
-            font_size_lg: 18.0,
-            font_size_xl: 24.0,
-            font_size_2xl: 32.0,
-            font_size_3xl: 44.0,
-
-            radius_card: 20.0,
-            radius_sm: 10.0,
-            radius_pill: 999.0,
-
-            spacing_xs: 6.0,
-            spacing_sm: 10.0,
-            spacing_md: 16.0,
-            spacing_lg: 24.0,
-            spacing_xl: 36.0,
-            spacing_2xl: 56.0,
+            bg_void: egui::Color32::from_rgb(5, 7, 11),
+            bg_panel: egui::Color32::from_rgb(13, 17, 24),
+            bg_card: egui::Color32::from_rgb(22, 27, 36),
+            bg_card_hover: egui::Color32::from_rgb(30, 37, 48),
+            bg_input: egui::Color32::from_rgb(16, 21, 28),
+            
+            accent: egui::Color32::from_rgb(16, 200, 120),
+            accent_dim: egui::Color32::from_rgb(16, 124, 16),
+            accent_blue: egui::Color32::from_rgb(0, 120, 212),
+            
+            text_hi: egui::Color32::from_rgb(240, 243, 248),
+            text_mid: egui::Color32::from_rgb(155, 163, 178),
+            text_low: egui::Color32::from_rgb(100, 108, 122),
+            
+            ok: egui::Color32::from_rgb(48, 209, 88),
+            warn: egui::Color32::from_rgb(255, 206, 32),
+            err: egui::Color32::from_rgb(255, 69, 58),
+            
+            radius: 16.0,
+            radius_sm: 8.0,
+            spacing: 12.0,
         }
     }
 }
 
 impl XstlTheme {
-    /// Cores do gradiente accent como egui::Color32
-    pub fn accent_colors(&self) -> (egui::Color32, egui::Color32) {
-        (
-            egui::Color32::from_rgb(self.accent_gradient.0[0], self.accent_gradient.0[1], self.accent_gradient.0[2]),
-            egui::Color32::from_rgb(self.accent_gradient.1[0], self.accent_gradient.1[1], self.accent_gradient.1[2]),
-        )
-    }
-
-    /// Aplica o tema ao estilo do egui
     pub fn apply(&self, style: &mut egui::Style) {
         style.visuals.dark_mode = true;
-        style.visuals.panel_fill = egui::Color32::from_rgb(11, 14, 20);
-        style.visuals.window_fill = egui::Color32::from_rgb(11, 14, 20);
-        style.visuals.faint_bg_color = egui::Color32::from_rgba_premultiplied(255, 255, 255, 14);
-        style.visuals.extreme_bg_color = egui::Color32::from_rgba_premultiplied(0, 0, 0, 120);
-        style.visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgba_premultiplied(255, 255, 255, 12);
-        style.visuals.widgets.noninteractive.weak_bg_fill = egui::Color32::from_rgba_premultiplied(255, 255, 255, 8);
-        style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgba_premultiplied(255, 255, 255, 26);
-        style.visuals.widgets.active.bg_fill = egui::Color32::from_rgba_premultiplied(16, 200, 120, 40);
-        style.visuals.selection.bg_fill = egui::Color32::from_rgba_premultiplied(16, 200, 120, 60);
-        style.visuals.widgets.inactive.weak_bg_fill = egui::Color32::from_rgba_premultiplied(255, 255, 255, 6);
-        style.visuals.widgets.open.weak_bg_fill = egui::Color32::from_rgba_premultiplied(255, 255, 255, 10);
-
-        // Curvas
-        style.visuals.widgets.active.rounding = egui::Rounding::same(self.radius_sm);
-        style.visuals.widgets.hovered.rounding = egui::Rounding::same(self.radius_sm);
-        style.visuals.widgets.noninteractive.rounding = egui::Rounding::same(self.radius_sm);
+        style.visuals.panel_fill = self.bg_void;
+        style.visuals.window_fill = self.bg_void;
+        style.visuals.faint_bg_color = self.bg_card;
+        style.visuals.extreme_bg_color = self.bg_void;
+        
+        // Widgets
+        let w = &mut style.visuals.widgets;
+        w.noninteractive.bg_fill = self.bg_card;
+        w.noninteractive.weak_bg_fill = self.bg_card;
+        w.noninteractive.bg_stroke.color = egui::Color32::from_rgb(40, 48, 60);
+        w.inactive.bg_fill = self.bg_input;
+        w.inactive.weak_bg_fill = self.bg_input;
+        w.hovered.bg_fill = self.bg_card_hover;
+        w.hovered.weak_bg_fill = self.bg_card_hover;
+        w.active.bg_fill = self.accent_dim;
+        w.active.weak_bg_fill = self.accent_dim;
+        
+        w.noninteractive.fg_stroke.color = self.text_hi;
+        w.inactive.fg_stroke.color = self.text_hi;
+        w.hovered.fg_stroke.color = self.text_hi;
+        w.active.fg_stroke.color = egui::Color32::WHITE;
+        
+        style.visuals.selection.bg_fill = self.accent_dim;
+        style.visuals.selection.stroke.color = self.accent;
+        
+        // Arredondamento padrão
+        let r = egui::Rounding::same(self.radius_sm);
+        w.noninteractive.rounding = r;
+        w.inactive.rounding = r;
+        w.hovered.rounding = r;
+        w.active.rounding = r;
+        
+        // Window
+        style.visuals.window_rounding = egui::Rounding::same(self.radius);
+        style.visuals.window_stroke.color = egui::Color32::from_rgb(40, 48, 60);
+        style.visuals.window_shadow.color = egui::Color32::from_black_alpha(120);
     }
 
-    /// Desenha o fundo com gradiente vertical (chamado pelo painel raiz)
-    pub fn draw_background(&self, ctx: &egui::Context) {
-        // egui 0.29: a Area com Order::Background é renderizada ANTES dos painéis,
-        // mas se os panes são transparentes o gradiente aparece. O problema da tela
-        // preta é o fill transparente dos painéis somado a widgets invisíveis.
-        //
-        // Solução: usar um painel inteiro opaco (CentralPanel) com o gradiente,
-        // e dentro dele os demais painéis. Isso é feito no update() do app.
-        let _ = ctx;
+    /// Card com fundo sólido e borda sutil
+    pub fn card_frame(&self, fill: egui::Color32) -> egui::Frame {
+        egui::Frame::none()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(38, 45, 58)))
+            .inner_margin(egui::Margin::symmetric(20.0, 16.0))
+            .rounding(egui::Rounding::same(self.radius))
     }
 
-    /// Card de glass (borda arredondada, fundo translúcido, opcionalmente com glow)
-    pub fn card(&self, ui: &mut egui::Ui, rounding: f32, fill: Option<egui::Color32>, stroke_color: Option<egui::Color32>, glow: bool) {
-        let rect = ui.available_rect_before_wrap();
-        let rounding = egui::Rounding::same(rounding);
-        let fill = fill.unwrap_or_else(|| egui::Color32::from_rgba_unmultiplied(self.bg_glass[0], self.bg_glass[1], self.bg_glass[2], self.bg_glass[3]));
-        let stroke = stroke_color.map(|c| egui::Stroke::new(1.0, c))
-            .unwrap_or_else(|| egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 255, 255, 22)));
+    /// Botão pill
+    pub fn pill(&self, text: impl Into<String>, selected: bool, fill: Option<egui::Color32>) -> egui::Button<'_> {
+        let t: String = text.into();
+        let color = if selected { egui::Color32::WHITE } else { self.text_mid };
+        let bg = fill.unwrap_or_else(|| {
+            if selected { self.accent_dim } else { self.bg_input }
+        });
+        egui::Button::new(egui::RichText::new(t).color(color).size(14.0))
+            .fill(bg)
+            .rounding(egui::Rounding::same(20.0))
+            .min_size(egui::vec2(90.0, 32.0))
+    }
 
-        ui.painter().add(egui::Shape::rect_stroke(rect, rounding.nw, stroke));
-
+    /// Botão primário (verde)
+    pub fn button_primary(&self, text: impl Into<String>) -> egui::Button<'_> {
+        let t: String = text.into();
+        egui::Button::new(egui::RichText::new(t).color(egui::Color32::WHITE).size(15.0))
+            .fill(self.accent_dim)
+            .rounding(egui::Rounding::same(20.0))
+            .min_size(egui::vec2(140.0, 40.0))
     }
 }
