@@ -10,6 +10,7 @@ pub mod log;
 pub mod manifest;
 pub(crate) mod cli;
 pub mod config;
+pub mod cpu_detect;
 pub mod discord;
 pub mod disasm;
 pub mod eh;

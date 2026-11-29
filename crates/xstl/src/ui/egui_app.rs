@@ -41,6 +41,8 @@ pub struct EguiXstlApp {
     pub gpu_vendor: String,
     pub gpu_vram_mb: u32,
     pub gpu_detected: bool,
+    pub cpu_info: Option<crate::cpu_detect::CpuInfo>,
+    pub cpu_detected: bool,
 
     // Status
     pub toast: Option<(String, egui::Color32)>,
@@ -72,6 +74,8 @@ impl EguiXstlApp {
             gpu_vendor: String::new(),
             gpu_vram_mb: 0,
             gpu_detected: false,
+            cpu_info: None,
+            cpu_detected: false,
             toast: None,
         }
     }
@@ -250,6 +254,7 @@ fn dirs_home() -> std::path::PathBuf {
 impl eframe::App for EguiXstlApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.detect_gpu();
+        self.detect_cpu();
         let t = self.theme.clone();
 
         // ===== Barra superior =====
@@ -328,6 +333,12 @@ impl eframe::App for EguiXstlApp {
 }
 
 impl EguiXstlApp {
+    fn detect_cpu(&mut self) {
+        if self.cpu_detected { return; }
+        self.cpu_info = Some(crate::cpu_detect::CpuInfo::detect());
+        self.cpu_detected = true;
+    }
+
     fn page_home(&mut self, ui: &mut egui::Ui) {
         let t = self.theme.clone();
         ui.label(egui::RichText::new("Bem-vindo ao XSTL").strong().size(30.0).color(t.text_hi));
@@ -338,26 +349,29 @@ impl EguiXstlApp {
         // Card GPU
         t.card_frame(t.bg_card).show(ui, |ui| {
             ui.set_width(ui.available_width() - 40.0);
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Seu sistema").strong().size(16.0).color(t.text_hi));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let vendor_color = if self.gpu_vendor == "NVIDIA" {
-                        t.ok
-                    } else if self.gpu_vendor == "AMD" {
-                        t.warn
-                    } else {
-                        t.text_low
-                    };
-                    ui.label(egui::RichText::new(&self.gpu_vendor).color(vendor_color).size(13.0));
-                });
-            });
+            ui.label(egui::RichText::new("Seu sistema").strong().size(16.0).color(t.text_hi));
             ui.add_space(6.0);
+            if let Some(cpu) = &self.cpu_info {
+                ui.label(egui::RichText::new(format!("CPU: {}", cpu.name)).size(14.0).color(t.text_mid));
+                ui.label(egui::RichText::new(format!("     {} cores / {} threads, {} MHz", cpu.cores, cpu.threads, cpu.max_clock_mhz)).size(12.0).color(t.text_low));
+            } else {
+                ui.label(egui::RichText::new("CPU: detectando...").size(14.0).color(t.text_mid));
+            }
+            ui.add_space(4.0);
             ui.label(egui::RichText::new(format!("GPU: {} ({} MB VRAM)", self.gpu_name, self.gpu_vram_mb)).size(14.0).color(t.text_mid));
-            ui.add_space(6.0);
+            ui.add_space(4.0);
+            let vendor_color = match self.gpu_vendor.as_str() {
+                "NVIDIA" => t.ok,
+                "AMD" => t.warn,
+                "Intel" => t.accent_blue,
+                _ => t.text_low,
+            };
+            ui.label(egui::RichText::new(format!("Vendor: {}", self.gpu_vendor)).size(12.0).color(vendor_color));
+            ui.add_space(4.0);
             let note = match self.gpu_vendor.as_str() {
-                "NVIDIA" => "DLSS disponível. FSR também funciona.",
+                "NVIDIA" => "DLSS disponivel. FSR tambem funciona.",
                 "AMD" => "FSR recomendado. Anti-Lag 2 se RDNA2+.",
-                "Intel" => "XeSS disponível.",
+                "Intel" => "XeSS disponivel.",
                 _ => "FSR recomendado.",
             };
             ui.label(egui::RichText::new(note).size(12.0).color(t.text_low));
@@ -365,6 +379,10 @@ impl EguiXstlApp {
         ui.add_space(14.0);
 
         // CTA
+        if ui.add(t.button_primary("Ver meus jogos")).clicked() {
+            self.page = Page::Games;
+        }
+
         if ui.add(t.button_primary("Ver meus jogos  →")).clicked() {
             self.page = Page::Games;
         }
