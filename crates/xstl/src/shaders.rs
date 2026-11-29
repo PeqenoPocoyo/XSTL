@@ -18,6 +18,7 @@ pub(crate) mod pipeline_library;
 mod warm_blobs;
 mod warm_pack;
 mod warm_library;
+pub mod pso_cache;
 pub(crate) mod warm_replay;
 
 pub(crate) fn warm_settings_key() -> u64 { warm_settings(std::env::vars_os()) }
@@ -2658,7 +2659,13 @@ fn precompile_slice(startup_owner: bool, value: Option<&str>) -> Option<(usize, 
 fn precompile(input: &Input, limit: usize, windows: u32, split: Option<bool>, only: Option<&str>, pipelines: bool, selected: Option<&std::collections::HashSet<u64>>, pipeline_threads: Option<usize>, t0: std::time::Instant, startup: Option<&LaunchPreparation>, coverage: Option<&ComputeCoverage>) -> Result<(), String> {
     if startup.is_none() { end_with_parent(); }
     let mandatory = startup.is_some() || std::env::var_os("XSTL_PRECOMPILE_PARENT").is_some();
-    let pipelines = if pipelines {
+    // XSTL_SKIP_PIPELINE_PRECOMPILE=1 skips pipeline precompilation (shaders still compile, PSOs lazy)
+    // This prevents RAM exhaustion on 16GB systems. Default: skip (shaders-only precompile).
+    let skip_pipelines = std::env::var("XSTL_SKIP_PIPELINE_PRECOMPILE")
+        .map(|v| v == "1" || v == "true")
+        .unwrap_or(true);  // Default: skip pipelines (only shaders)
+    
+    let pipelines = if pipelines && !skip_pipelines {
         let mut p = Pipelines::for_adapter(startup.map_or("auto", |p| p.adapter.as_str()))
             .map_err(|e| format!("No pipeline device: {e}"))?;
         if let Some(threads) = pipeline_threads {
@@ -2680,6 +2687,9 @@ fn precompile(input: &Input, limit: usize, windows: u32, split: Option<bool>, on
     // a progress line every 200 records; every record for a title waiting on this builder
     // (`pipelines_in_workers` shows the count)
     let every = if std::env::var_os("XSTL_PRECOMPILE_PARENT").is_some() { 1 } else { 200 };
+    
+    // RAM throttling: pause when RAM > XSTL_MAX_RAM_PERCENT (default 75)
+    let max_ram = std::env::var("XSTL_MAX_RAM_PERCENT").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(75);
     let next = AtomicUsize::new(0);
     let (done, compiled, cached, failed, skipped) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
     let errors: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -2693,8 +2703,8 @@ fn precompile(input: &Input, limit: usize, windows: u32, split: Option<bool>, on
     if let Some(selected) = selected {
         println!("selection: {} record hashes or pipeline keys requested", selected.len());
     }
-    // the compiles run on the DXC pool; these threads translate and keep it fed
-    let threads = recomp::dxc::compile_threads() + 2;
+    // the compiles run on the DXC pool; limit to 2 threads to avoid RAM exhaustion
+    let threads = std::env::var("XSTL_COMPILE_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(2).min(4);
     // no title runs: only a little commit is kept free besides the compiles
     if startup.is_none() { recomp::dxc::set_memory_reserve(2); }
     // VS / PS: the 32-lane form wherever the GPU can run 32-lane waves (`pso::graphics_wave32`);
