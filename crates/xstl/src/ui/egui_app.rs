@@ -1,914 +1,682 @@
-//! XSTL Egui App — Interface gráfica real completa
+//! XSTL Modern UI — Inspirado na OS do Xbox, toque moderno
 //!
-//! Interface inspirada no Xbox, estilo moderno (Apple/EGO/Xbox).
-//! Todos os parâmetros ajustáveis acessíveis com descrições.
+//! Curvas XL, gradientes, glassmorphism, glow, transparência.
+//! Layout estilo tiles do Xbox Game Pass.
 
 use crate::ui::theme::XstlTheme;
-use crate::ui::app::XstlApp;
-use crate::ui::graphics::GraphicsConfig;
-use crate::ui::profiles::ProfileManager;
+use crate::ui::xbox_mode::XboxModeInfo;
 use crate::ui::game_selector::GameDetector;
-use crate::config::game_profile::GameProfile;
-use crate::config::legacy_config::Config;
 use eframe::egui;
-use std::os::windows::process::CommandExt;
 
-/// Estado da UI
 #[derive(Debug, Clone, PartialEq)]
 pub enum UiState {
     Home,
-    GameSelection,
-    GameConfig,
+    Games,
     Profiles,
     Settings,
+    Graphics,
     Performance,
-    Audio,
-    Network,
     About,
-    XboxMode,
 }
 
-/// Aplicação egui completa
 pub struct EguiXstlApp {
-    pub app: XstlApp,
-    pub ui_state: UiState,
+    pub state: UiState,
     pub theme: XstlTheme,
-    
-    // Graphics
-    pub graphics_preset: usize,
-    pub ray_tracing: bool,
-    pub rt_reflections: bool,
-    pub rt_shadows: bool,
-    pub rt_ao: bool,
-    pub rt_gi: bool,
-    pub upscaling_tech: usize,
-    pub frame_gen: bool,
-    pub resolution_idx: usize,
-    pub fullscreen: bool,
-    pub vsync: bool,
-    pub frame_cap: u32,
-    
-    // Advanced graphics
-    pub aniso: usize,
-    pub msaa: usize,
-    pub taa: bool,
-    pub motion_blur: bool,
-    pub dof: bool,
-    pub ao: bool,
-    pub bloom: bool,
-    pub lens_flare: bool,
-    pub chromatic: bool,
-    pub film_grain: bool,
-    pub vrs: bool,
-    pub mesh_shaders: bool,
-    
-    // Performance
-    pub compile_threads: u32,
-    pub max_ram_percent: u32,
-    pub batch_size: u32,
-    pub batch_delay_ms: u32,
-    pub psa_cache: bool,
-    pub cpu_throttle: u32,
-    
-    // Console
-    pub device_type: usize,
-    pub sandbox_id: usize,
-    pub gamertag: String,
-    pub title_memory: usize,
-    pub uma_mb: u32,
-    pub pls_mb: u32,
-    
-    // Graphics API
-    pub graphics_api: usize,
-    pub d3d12_debug: bool,
-    pub raytracing_mode: usize,
-    
-    // Window
-    pub window_width: u32,
-    pub window_height: u32,
-    
-    // Input
-    pub keyboard_mouse: bool,
-    pub mouse_sensitivity: f32,
-    
-    // Network
-    pub xbox_live_tokens: bool,
-    
-    // Logging
-    pub log_level: usize,
-    pub log_to_stderr: bool,
-    
-    // Audio
-    pub audio_enabled: bool,
-    pub spatial_audio: bool,
-    pub master_volume: f32,
-    pub sample_rate: usize,
-    
-    // Game
-    pub selected_game: Option<String>,
     pub games: Vec<crate::ui::game_selector::DetectedGame>,
-    pub xbox_mode_info: Option<crate::ui::xbox_mode::XboxModeInfo>,
+    pub xbox_mode_info: Option<XboxModeInfo>,
     pub xbox_mode_cached: bool,
+    // Graphics config
+    pub resolution_idx: usize,
+    pub ray_tracing: bool,
+    pub upscaling_idx: usize,
+    pub frame_gen: bool,
+    pub antilag_idx: usize,
+    // Status
+    pub status_text: Option<(String, egui::Color32)>,
 }
 
 impl EguiXstlApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        let theme = XstlTheme::default();
         let mut style = (*cc.egui_ctx.style()).clone();
-        style.visuals.dark_mode = true;
-        style.visuals.window_fill = egui::Color32::from_rgb(10, 10, 15);
-        style.visuals.panel_fill = egui::Color32::from_rgb(20, 20, 31);
-        style.visuals.faint_bg_color = egui::Color32::from_rgb(30, 30, 46);
-        style.visuals.extreme_bg_color = egui::Color32::from_rgb(10, 10, 15);
-        style.visuals.selection.bg_fill = egui::Color32::from_rgb(16, 124, 16);
+        theme.apply(&mut style);
         cc.egui_ctx.set_style(style);
-        
-        let profiles_dir = dirs_home().join(".xstl").join("profiles");
-        let cache_dir = dirs_home().join(".xstl").join("cache");
-        
+
         Self {
-            app: XstlApp::new(),
-            ui_state: UiState::Home,
-            theme: XstlTheme::default(),
-            
-            graphics_preset: 2,
-            ray_tracing: true,
-            rt_reflections: true,
-            rt_shadows: true,
-            rt_ao: true,
-            rt_gi: true,
-            upscaling_tech: 0,
-            frame_gen: false,
-            resolution_idx: 1,
-            fullscreen: false,
-            vsync: true,
-            frame_cap: 0,
-            
-            aniso: 4,
-            msaa: 0,
-            taa: true,
-            motion_blur: true,
-            dof: true,
-            ao: true,
-            bloom: true,
-            lens_flare: true,
-            chromatic: false,
-            film_grain: false,
-            vrs: true,
-            mesh_shaders: true,
-            
-            compile_threads: 4,
-            max_ram_percent: 80,
-            batch_size: 100,
-            batch_delay_ms: 500,
-            psa_cache: true,
-            cpu_throttle: 0,
-            
-            device_type: 0,
-            sandbox_id: 0,
-            gamertag: "PeqenoPocoyo".to_string(),
-            title_memory: 0,
-            uma_mb: 0,
-            pls_mb: 0,
-            
-            graphics_api: 0,
-            d3d12_debug: false,
-            raytracing_mode: 0,
-            
-            window_width: 1920,
-            window_height: 1080,
-            
-            keyboard_mouse: true,
-            mouse_sensitivity: 1.0,
-            
-            xbox_live_tokens: false,
-            
-            log_level: 2,
-            log_to_stderr: true,
-            
-            audio_enabled: true,
-            spatial_audio: true,
-            master_volume: 1.0,
-            sample_rate: 1,
-            
-            selected_game: None,
-            games: GameDetector::new().scan(),
+            theme,
+            state: UiState::Home,
+            games: Vec::new(),
             xbox_mode_info: None,
             xbox_mode_cached: false,
+            resolution_idx: 1,
+            ray_tracing: false,
+            upscaling_idx: 2,
+            frame_gen: false,
+            antilag_idx: 0,
+            status_text: None,
+        }
+    }
+
+    fn accent_gradient(&self, _rect: egui::Rect) -> egui::Color32 {
+        let (a, b) = self.theme.accent_colors();
+        // Gradiente simples: mistura média de verde Xbox e azul Microsoft
+        egui::Color32::from_rgb(
+            (a.r() as u16 / 2 + b.r() as u16 / 2) as u8,
+            (a.g() as u16 / 2 + b.g() as u16 / 2) as u8,
+            (a.b() as u16 / 2 + b.b() as u16 / 2) as u8,
+        )
+    }
+
+    fn nav_button(&mut self, ui: &mut egui::Ui, label: &str, target: UiState) {
+        let selected = self.state == target;
+        let text = egui::RichText::new(label)
+            .size(self.theme.font_size_lg)
+            .color(if selected {
+                egui::Color32::WHITE
+            } else {
+                egui::Color32::from_rgba_premultiplied(155, 163, 178, 255)
+            });
+        let button = egui::Button::new(text)
+            .fill(if selected {
+                egui::Color32::from_rgba_premultiplied(16, 200, 120, 25)
+            } else {
+                egui::Color32::TRANSPARENT
+            })
+            .rounding(egui::Rounding::same(self.theme.radius_sm))
+            .min_size(egui::vec2(ui.available_width(), 40.0));
+        if ui.add(button).clicked() {
+            self.state = target;
+        }
+    }
+
+    fn game_tile(&mut self, ui: &mut egui::Ui, game: &crate::ui::game_selector::DetectedGame) {
+        let card_rounding = egui::Rounding::same(self.theme.radius_card);
+        let card_fill = egui::Color32::from_rgba_premultiplied(255, 255, 255, 10);
+
+        egui::Frame::none()
+            .fill(card_fill)
+            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_premultiplied(255, 255, 255, 22)))
+            .inner_margin(egui::Margin::symmetric(self.theme.spacing_lg, self.theme.spacing_lg))
+            .rounding(card_rounding)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width() - self.theme.spacing_2xl);
+
+                // Título + status pill
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(&game.display_name).size(self.theme.font_size_xl).color(egui::Color32::from_rgb(240, 243, 248)));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let (status, color) = match game.status {
+                            crate::ui::game_selector::GameStatus::Ready => ("Pronto", self.theme.success),
+                            crate::ui::game_selector::GameStatus::NeedsConfig => ("Configurar", self.theme.warning),
+                            _ => ("Indisponível", self.theme.error),
+                        };
+                        let color = egui::Color32::from_rgb(color[0], color[1], color[2]);
+                        egui::Frame::none()
+                            .fill(egui::Color32::from_rgba_premultiplied(color.r(), color.g(), color.b(), 40))
+                            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_premultiplied(color.r(), color.g(), color.b(), 120)))
+                            .rounding(egui::Rounding::same(self.theme.radius_pill))
+                            .inner_margin(egui::Margin::symmetric(14.0, 3.0))
+                            .show(ui, |ui| {
+                                ui.label(egui::RichText::new(status).size(self.theme.font_size_xs).color(color));
+                            });
+                    });
+                });
+
+                ui.add_space(self.theme.spacing_sm);
+                ui.label(
+                    egui::RichText::new(game.path.display().to_string())
+                        .size(self.theme.font_size_xs)
+                        .color(egui::Color32::from_rgb(100, 108, 122)),
+                );
+
+                ui.add_space(self.theme.spacing_md);
+
+                // Botões pill com gradiente
+                ui.horizontal(|ui| {
+                    let (_g1, _g2) = self.theme.accent_colors();
+                    let accent = self.accent_gradient(ui.max_rect());
+                    let play = egui::Button::new(
+                        egui::RichText::new("▶  Jogar")
+                            .size(self.theme.font_size_md)
+                            .color(egui::Color32::WHITE),
+                    )
+                    .fill(accent)
+                    .rounding(egui::Rounding::same(self.theme.radius_pill))
+                    .min_size(egui::vec2(120.0, 36.0));
+                    if ui.add(play).clicked() {
+                        self.launch_game(&game.path.clone());
+                    }
+
+                    ui.add_space(self.theme.spacing_sm);
+
+                    let configure = egui::Button::new(
+                        egui::RichText::new("Configurar")
+                            .size(self.theme.font_size_md)
+                            .color(egui::Color32::from_rgb(200, 205, 215)),
+                    )
+                    .fill(egui::Color32::from_rgba_premultiplied(255, 255, 255, 14))
+                    .rounding(egui::Rounding::same(self.theme.radius_pill))
+                    .min_size(egui::vec2(120.0, 36.0));
+                    if ui.add(configure).clicked() {
+                        self.status_text = Some(("Configurações de jogo ainda não implementadas".into(), egui::Color32::YELLOW));
+                    }
+                });
+            });
+
+        ui.add_space(self.theme.spacing_md);
+    }
+
+    fn launch_game(&mut self, game_path: &std::path::PathBuf) {
+        let xstl_exe = std::env::current_exe()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|_| "xstl.exe".to_string());
+        let game_path_str = game_path.display().to_string();
+
+        let result = std::process::Command::new("cmd")
+            .args(&["/c", "start", "", &xstl_exe, "run", &game_path_str])
+            .spawn();
+
+        match result {
+            Ok(_) => self.status_text = Some(("Jogo iniciando...".into(), egui::Color32::GREEN)),
+            Err(e) => {
+                let _ = std::process::Command::new(&xstl_exe)
+                    .arg("run")
+                    .arg(&game_path_str)
+                    .spawn();
+                self.status_text = Some((format!("Erro ao iniciar via cmd: {}", e), egui::Color32::RED));
+            }
         }
     }
 }
 
 impl eframe::App for EguiXstlApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // Top bar
-        egui::TopBottomPanel::top("top_bar").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("XSTL").size(24.0).color(egui::Color32::from_rgb(16, 124, 16)));
-                ui.label(egui::RichText::new("Xbox Series Translation Layer").size(12.0).color(egui::Color32::from_rgb(160, 160, 176)));
-                
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(egui::RichText::new("GPU: AMD Radeon RX 7600 (8GB)").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
+        self.theme.draw_background(ctx);
+
+        // Barra superior clean
+        egui::TopBottomPanel::top("topbar")
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(24.0, 18.0)))
+            .show_separator_line(false)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        egui::RichText::new("XSTL")
+                            .size(self.theme.font_size_2xl)
+                            .color(egui::Color32::WHITE)
+                            .strong(),
+                    );
+                    ui.add_space(self.theme.spacing_xs);
+                    ui.label(
+                        egui::RichText::new("Xbox Series → PC")
+                            .size(self.theme.font_size_sm)
+                            .color(egui::Color32::from_rgb(155, 163, 178)),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if !self.xbox_mode_cached {
+                            self.xbox_mode_info = Some(XboxModeInfo::detect());
+                            self.xbox_mode_cached = true;
+                        }
+                        let xbox = self
+                            .xbox_mode_info
+                            .as_ref()
+                            .map(|i| format!("Xbox Mode: {}", i.message))
+                            .unwrap_or_else(|| "Xbox Mode: ...".into());
+                        ui.label(egui::RichText::new(xbox).size(self.theme.font_size_xs).color(egui::Color32::from_rgb(100, 108, 122)));
+                    });
                 });
             });
-        });
-        
-        // Side panel
-        egui::SidePanel::left("side_panel").min_width(180.0).show(ctx, |ui| {
-            ui.add_space(8.0);
-            ui.label(egui::RichText::new("Navigation").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(8.0);
-            
-            let nav_items = [
-                ("🏠 Home", UiState::Home),
-                ("🎮 Games", UiState::GameSelection),
-                ("👤 Profiles", UiState::Profiles),
-                ("⚙ Settings", UiState::Settings),
-                ("⚡ Performance", UiState::Performance),
-                ("🔊 Audio", UiState::Audio),
-                ("🌐 Network", UiState::Network),
-                ("ℹ About", UiState::About),
-                ("🎮 Xbox Mode", UiState::XboxMode),
-            ];
-            
-            for (label, state) in &nav_items {
-                if ui.selectable_label(self.ui_state == *state, *label).clicked() {
-                    self.ui_state = state.clone();
+
+        // Navegação lateral estilo tiles
+        egui::SidePanel::left("sidebar")
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(16.0, 20.0)))
+            .min_width(220.0)
+            .show_separator_line(false)
+            .show(ctx, |ui| {
+                ui.add_space(self.theme.spacing_sm);
+                for (label, state) in [
+                    ("Início", UiState::Home),
+                    ("Jogos", UiState::Games),
+                    ("Gráficos", UiState::Graphics),
+                    ("Performance", UiState::Performance),
+                    ("Perfis", UiState::Profiles),
+                    ("Ajustes", UiState::Settings),
+                    ("Sobre", UiState::About),
+                ] {
+                    ui.add_space(self.theme.spacing_xs);
+                    self.nav_button(ui, label, state);
                 }
-                ui.add_space(2.0);
-            }
-        });
-        
-        // Central panel
-        egui::CentralPanel::default().show(ctx, |ui| {
-            match self.ui_state {
-                UiState::Home => self.show_home(ui),
-                UiState::GameSelection => self.show_game_selection(ui),
-                UiState::GameConfig => self.show_game_config(ui),
-                UiState::Profiles => self.show_profiles(ui),
-                UiState::Settings => self.show_settings(ui),
-                UiState::Performance => self.show_performance(ui),
-                UiState::Audio => self.show_audio(ui),
-                UiState::Network => self.show_network(ui),
-                UiState::About => self.show_about(ui),
-                UiState::XboxMode => self.show_xbox_mode(ui),
-            }
-        });
-        
+            });
+
+        // Conteúdo principal com cards
+        egui::CentralPanel::default()
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(28.0, 24.0)))
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| match self.state {
+                    UiState::Home => self.show_home(ui),
+                    UiState::Games => self.show_games(ui),
+                    UiState::Graphics => self.show_graphics(ui),
+                    UiState::Performance => self.show_performance(ui),
+                    UiState::Profiles => self.show_profiles(ui),
+                    UiState::Settings => self.show_settings(ui),
+                    UiState::About => self.show_about(ui),
+                });
+            });
+
+        // Rodapé de status
+        egui::TopBottomPanel::bottom("statusbar")
+            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(24.0, 8.0)))
+            .show_separator_line(false)
+            .show(ctx, |ui| {
+                if let Some((text, color)) = &self.status_text {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new("●").color(*color));
+                        ui.label(egui::RichText::new(text).size(self.theme.font_size_sm).color(egui::Color32::from_rgb(155, 163, 178)));
+                    });
+                }
+            });
+
         ctx.request_repaint();
     }
 }
 
 impl EguiXstlApp {
     fn show_home(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Welcome to XSTL");
-        ui.label("Xbox Series X|S games running natively on Windows PC");
-        ui.add_space(8.0);
+        ui.label(
+            egui::RichText::new("Seus jogos, no hardware do seu PC")
+                .size(self.theme.font_size_3xl)
+                .color(egui::Color32::WHITE)
+                .strong(),
+        );
+        ui.add_space(self.theme.spacing_xs);
+        ui.label(
+            egui::RichText::new("Jogos Xbox Series X|S rodando nativamente no seu PC.")
+                .size(self.theme.font_size_lg)
+                .color(egui::Color32::from_rgb(155, 163, 178)),
+        );
+        ui.add_space(self.theme.spacing_lg);
+
+        // Card de ações rápidas com gradiente
+        let accent = self.accent_gradient(ui.max_rect());
+        egui::Frame::none()
+            .fill(accent)
+            .rounding(egui::Rounding::same(self.theme.radius_card))
+            .inner_margin(egui::Margin::symmetric(self.theme.spacing_xl, self.theme.spacing_lg))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    egui::RichText::new("Começar agora")
+                        .size(self.theme.font_size_2xl)
+                        .color(egui::Color32::WHITE)
+                        .strong(),
+                );
+                ui.add_space(self.theme.spacing_xs);
+                ui.label(
+                    egui::RichText::new("Execute um jogo da sua biblioteca Xbox Series no seu PC.")
+                        .size(self.theme.font_size_md)
+                        .color(egui::Color32::from_rgba_premultiplied(255, 255, 255, 200)),
+                );
+                ui.add_space(self.theme.spacing_md);
+                let btn = egui::Button::new(
+                    egui::RichText::new("Ver meus jogos  →")
+                        .size(self.theme.font_size_lg)
+                        .color(egui::Color32::WHITE),
+                )
+                .fill(egui::Color32::from_rgb(255, 255, 255))
+                .rounding(egui::Rounding::same(self.theme.radius_pill))
+                .min_size(egui::vec2(220.0, 48.0));
+                if ui.add(btn).clicked() {
+                    self.state = UiState::Games;
+                }
+            });
+
+        ui.add_space(self.theme.spacing_xl);
+
+        // Info rápida
+        if self.games.is_empty() {
+            self.games = GameDetector::new().scan();
+        }
+        if self.games.is_empty() {
+            ui.label(
+                egui::RichText::new("Nenhum jogo detectado. Coloque a pasta do jogo em um dos diretórios padrão.")
+                    .size(self.theme.font_size_md)
+                    .color(egui::Color32::from_rgb(255, 206, 32)),
+            );
+        } else {
+            ui.label(
+                egui::RichText::new(format!("{} jogo(s) detectado(s)", self.games.len()))
+                    .size(self.theme.font_size_lg)
+                    .color(egui::Color32::from_rgb(240, 243, 248)),
+            );
+        }
+    }
+
+    fn show_games(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            egui::RichText::new("Jogos")
+                .size(self.theme.font_size_2xl)
+                .color(egui::Color32::WHITE)
+                .strong(),
+        );
+        ui.add_space(self.theme.spacing_md);
+
         ui.horizontal(|ui| {
-            if ui.button("🔄 Rescan Games").clicked() {
+            let rescan = egui::Button::new(
+                egui::RichText::new("🔄 Procurar jogos")
+                    .size(self.theme.font_size_sm)
+                    .color(egui::Color32::from_rgb(200, 205, 215)),
+            )
+            .fill(egui::Color32::from_rgba_premultiplied(255, 255, 255, 12))
+            .rounding(egui::Rounding::same(self.theme.radius_pill));
+            if ui.add(rescan).clicked() {
                 self.games = GameDetector::new().scan();
             }
         });
-        ui.add_space(8.0);
-        
-        // Quick stats
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("System Info").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.label("GPU: AMD Radeon RX 7600 (8GB VRAM)");
-            ui.label("CPU: AMD/Intel (auto-detect)");
-            ui.label("RAM: 16 GB DDR4");
-            ui.label("Storage: NVMe SSD");
-        });
-        
-        ui.add_space(16.0);
-        
-        // Quick actions
-        ui.horizontal(|ui| {
-            if ui.button("🎮 Launch Game").clicked() {
-                self.ui_state = UiState::GameSelection;
-            }
-            if ui.button("⚙ Quick Settings").clicked() {
-                self.ui_state = UiState::Settings;
-            }
-        });
-        
-        ui.add_space(16.0);
-        
-        // Detected games
-        ui.label(egui::RichText::new("Detected Games").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-        ui.add_space(8.0);
-        
+
+        ui.add_space(self.theme.spacing_md);
+
         if self.games.is_empty() {
             self.games = GameDetector::new().scan();
         }
-        
+
         if self.games.is_empty() {
-            ui.label("No games detected. Add game folders to scan paths in Settings.");
-        } else {
-            let games = self.games.clone();
-            for game in &games {
-                ui.group(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(&game.display_name).size(16.0));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let status_text = match game.status {
-                                crate::ui::game_selector::GameStatus::Ready => "Ready",
-                                crate::ui::game_selector::GameStatus::NeedsConfig => "Needs Config",
-                                crate::ui::game_selector::GameStatus::Incompatible => "Incompatible",
-                                crate::ui::game_selector::GameStatus::Updating => "Updating",
-                            };
-                            let color = match game.status {
-                                crate::ui::game_selector::GameStatus::Ready => egui::Color32::from_rgb(48, 209, 88),
-                                crate::ui::game_selector::GameStatus::NeedsConfig => egui::Color32::from_rgb(255, 214, 10),
-                                _ => egui::Color32::from_rgb(255, 69, 58),
-                            };
-                            ui.label(egui::RichText::new(status_text).color(color));
-                        });
-                    });
-                    
-                    ui.label(egui::RichText::new(&game.path.display().to_string()).size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-                    
-                    ui.horizontal(|ui| {
-                        if ui.button("⚙ Configure").clicked() {
-                            self.selected_game = Some(game.game_id.clone());
-                            self.ui_state = UiState::GameConfig;
-                        }
-                        if ui.button("▶ Launch").clicked() {
-                            self.launch_game(&game.path.clone());
-                        }
-                    });
-                });
-                ui.add_space(8.0);
-            }
+            ui.label(
+                egui::RichText::new("Nenhum jogo encontrado.")
+                    .size(self.theme.font_size_md)
+                    .color(egui::Color32::from_rgb(155, 163, 178)),
+            );
+            return;
         }
-    }
-    
-    fn launch_game(&mut self, game_path: &std::path::PathBuf) {
-        // Launch the game in a new visible console window.
-        // Note: no CREATE_NO_WINDOW here — the game needs its own window.
-        let xstl_exe = std::env::current_exe()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|_| "xstl.exe".to_string());
-        let game_path_str = game_path.display().to_string();
-        
-        // Use cmd /c start with the xstl.exe directly (no title window needed)
-        let result = std::process::Command::new("cmd")
-            .args(&["/c", "start", "", &xstl_exe, "run", &game_path_str])
-            .spawn();
-        
-        match result {
-            Ok(_) => {}
-            Err(e) => {
-                // Fallback: run xstl.exe directly (inherits our console)
-                let _ = std::process::Command::new(&xstl_exe)
-                    .arg("run")
-                    .arg(&game_path_str)
-                    .spawn();
-                eprintln!("launch via cmd failed ({}), tried direct spawn", e);
-            }
-        }
-    }
-    
-    fn show_game_selection(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Game Selection");
-        ui.label("Select a game to configure and launch");
-        ui.add_space(16.0);
-        
-        if self.games.is_empty() {
-            self.games = GameDetector::new().scan();
-        }
-        
+
         let games = self.games.clone();
         for game in &games {
-            ui.group(|ui| {
-                ui.label(egui::RichText::new(&game.display_name).size(16.0));
-                ui.label(egui::RichText::new(&game.path.display().to_string()).size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-                
-                ui.horizontal(|ui| {
-                    if ui.button("Configure").clicked() {
-                        self.selected_game = Some(game.game_id.clone());
-                        self.ui_state = UiState::GameConfig;
-                    }
-                    if ui.button("Launch").clicked() {
-                        self.launch_game(&game.path.clone());
-                    }
-                });
-            });
-            ui.add_space(8.0);
+            self.game_tile(ui, game);
         }
     }
-    
-    fn show_game_config(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Game Configuration");
-        ui.label("Configure graphics and settings before launching");
-        ui.add_space(16.0);
-        
-        // Graphics Preset
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Graphics Preset").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            let presets = ["Low (8GB VRAM)", "Medium (8-12GB)", "High (12GB+)", "Ultra (16GB+)", "Custom"];
-            egui::ComboBox::from_label("Preset")
-                .selected_text(presets[self.graphics_preset])
-                .show_ui(ui, |ui| {
-                    for (i, preset) in presets.iter().enumerate() {
-                        ui.selectable_value(&mut self.graphics_preset, i, *preset);
-                    }
-                });
-            
-            ui.label(egui::RichText::new("Low: Disables ray tracing, low textures (ideal for 8GB VRAM)").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-        });
-        
-        ui.add_space(8.0);
-        
-        // Resolution
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Resolution").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            let resolutions = ["1280x720", "1920x1080", "2560x1440", "3840x2160"];
-            egui::ComboBox::from_label("Resolution")
-                .selected_text(resolutions[self.resolution_idx])
-                .show_ui(ui, |ui| {
-                    for (i, res) in resolutions.iter().enumerate() {
-                        ui.selectable_value(&mut self.resolution_idx, i, *res);
-                    }
-                });
-            
-            ui.checkbox(&mut self.fullscreen, "Fullscreen");
-            ui.checkbox(&mut self.vsync, "VSync");
-            
-            ui.horizontal(|ui| {
-                ui.label("Frame Cap:");
-                ui.add(egui::DragValue::new(&mut self.frame_cap).range(0..=240));
-                ui.label(egui::RichText::new("(0 = unlimited)").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            });
-        });
-        
-        ui.add_space(8.0);
-        
-        // Ray Tracing
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Ray Tracing").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            ui.checkbox(&mut self.ray_tracing, "Enable Ray Tracing");
-            if self.ray_tracing {
-                ui.indent("rt", |ui| {
-                    ui.checkbox(&mut self.rt_reflections, "Reflections");
-                    ui.checkbox(&mut self.rt_shadows, "Shadows");
-                    ui.checkbox(&mut self.rt_ao, "Ambient Occlusion");
-                    ui.checkbox(&mut self.rt_gi, "Global Illumination");
-                });
-            }
-            
-            ui.label(egui::RichText::new("Disable for 8GB VRAM to improve performance").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-        });
-        
-        ui.add_space(8.0);
-        
-        // Upscaling
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Upscaling").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            let upscalers = ["Auto", "FSR 4 (Native)", "FSR 3.1", "DLSS", "XeSS", "Off"];
-            egui::ComboBox::from_label("Technology")
-                .selected_text(upscalers[self.upscaling_tech])
-                .show_ui(ui, |ui| {
-                    for (i, upscaler) in upscalers.iter().enumerate() {
-                        ui.selectable_value(&mut self.upscaling_tech, i, *upscaler);
-                    }
-                });
-            
-            ui.checkbox(&mut self.frame_gen, "Frame Generation");
-            
-            ui.label(egui::RichText::new("FSR 4: Native on RX 7000+. FSR 3→4: Via OptiScaler on older GPUs").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-        });
-        
-        ui.add_space(8.0);
-        
-        // Advanced Settings
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Advanced Settings").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            ui.collapsing("Quality", |ui| {
-                let aniso_options = ["Off", "2x", "4x", "8x", "16x"];
-                egui::ComboBox::from_label("Anisotropic Filtering")
-                    .selected_text(aniso_options[self.aniso])
-                    .show_ui(ui, |ui| {
-                        for (i, opt) in aniso_options.iter().enumerate() {
-                            ui.selectable_value(&mut self.aniso, i, *opt);
-                        }
-                    });
-                
-                let msaa_options = ["Off", "2x", "4x", "8x"];
-                egui::ComboBox::from_label("MSAA")
-                    .selected_text(msaa_options[self.msaa])
-                    .show_ui(ui, |ui| {
-                        for (i, opt) in msaa_options.iter().enumerate() {
-                            ui.selectable_value(&mut self.msaa, i, *opt);
-                        }
-                    });
-                
-                ui.checkbox(&mut self.taa, "TAA (Temporal Anti-Aliasing)");
-                ui.checkbox(&mut self.motion_blur, "Motion Blur");
-                ui.checkbox(&mut self.dof, "Depth of Field");
-                ui.checkbox(&mut self.ao, "Ambient Occlusion");
-                ui.checkbox(&mut self.bloom, "Bloom");
-                ui.checkbox(&mut self.lens_flare, "Lens Flare");
-                ui.checkbox(&mut self.chromatic, "Chromatic Aberration");
-                ui.checkbox(&mut self.film_grain, "Film Grain");
-                ui.checkbox(&mut self.vrs, "VRS (Variable Rate Shading)");
-                ui.checkbox(&mut self.mesh_shaders, "Mesh Shaders");
-            });
-        });
-        
-        ui.add_space(16.0);
-        
-        // Launch button
-        ui.horizontal(|ui| {
-            if ui.button(egui::RichText::new("▶ Launch Game").size(16.0)).clicked() {
-                // Launch
-            }
-            if ui.button("💾 Save Config").clicked() {
-                // Save
-            }
-            if ui.button("◀ Back").clicked() {
-                self.ui_state = UiState::GameSelection;
-            }
-        });
-    }
-    
-    fn show_profiles(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Profiles");
-        ui.label("Manage user profiles");
-        ui.add_space(16.0);
-        
-        // Profile list
-        let profile_data: Vec<(String, String, String)> = self.app.profile_manager.list_profiles()
-            .iter()
-            .map(|p| (p.id.clone(), p.display_name.clone(), p.created_at.clone()))
-            .collect();
-        for (id, name, created) in &profile_data {
-            ui.group(|ui| {
-                ui.label(egui::RichText::new(name).size(16.0));
-                ui.label(egui::RichText::new(format!("Created: {}", created)).size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-                
-                if ui.button("Activate").clicked() {
-                    let _ = self.app.profile_manager.activate_profile(id);
-                }
-            });
-            ui.add_space(8.0);
-        }
-        
-        ui.add_space(16.0);
-        
-        // Create new profile
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Create New Profile").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            // TODO: Input fields
-            if ui.button("Create").clicked() {
-                // Create profile
-            }
-        });
-    }
-    
-    fn show_settings(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Settings");
-        ui.label("Global XSTL settings");
-        ui.add_space(16.0);
-        
-        // Console settings
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Console").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            let device_types = ["Xbox Series X (Anaconda)", "Xbox Series S (Lockhart)"];
-            egui::ComboBox::from_label("Device Type")
-                .selected_text(device_types[self.device_type])
-                .show_ui(ui, |ui| {
-                    for (i, dt) in device_types.iter().enumerate() {
-                        ui.selectable_value(&mut self.device_type, i, *dt);
-                    }
-                });
-            ui.label(egui::RichText::new("Console type reported to the game").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            
-            let sandbox_options = ["RETAIL (Production)", "DEVKIT (Development)"];
-            egui::ComboBox::from_label("Sandbox")
-                .selected_text(sandbox_options[self.sandbox_id])
-                .show_ui(ui, |ui| {
-                    for (i, sb) in sandbox_options.iter().enumerate() {
-                        ui.selectable_value(&mut self.sandbox_id, i, *sb);
-                    }
-                });
-            ui.label(egui::RichText::new("RETAIL = production mode, DEVKIT = development mode").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            
-            ui.horizontal(|ui| {
-                ui.label("Gamertag:");
-                ui.text_edit_singleline(&mut self.gamertag);
-            });
-            ui.label(egui::RichText::new("Player name reported to the game").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-        });
-        
-        ui.add_space(8.0);
-        
-        // Graphics API
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Graphics API").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            let apis = ["DirectX 12 (Recommended)", "Vulkan (via vkd3d-proton)"];
-            egui::ComboBox::from_label("API")
-                .selected_text(apis[self.graphics_api])
-                .show_ui(ui, |ui| {
-                    for (i, api) in apis.iter().enumerate() {
-                        ui.selectable_value(&mut self.graphics_api, i, *api);
-                    }
-                });
-            ui.label(egui::RichText::new("D3D12 is native and recommended for AMD GPUs").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            
-            ui.checkbox(&mut self.d3d12_debug, "D3D12 Debug Layer (slower, more info)");
-            
-            let rt_modes = ["Auto (detect)", "Tier 1.1", "Tier 1.0", "Off"];
-            egui::ComboBox::from_label("Raytracing")
-                .selected_text(rt_modes[self.raytracing_mode])
-                .show_ui(ui, |ui| {
-                    for (i, mode) in rt_modes.iter().enumerate() {
-                        ui.selectable_value(&mut self.raytracing_mode, i, *mode);
-                    }
-                });
-        });
-        
-        ui.add_space(8.0);
-        
-        // Window
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Window").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            ui.horizontal(|ui| {
-                ui.label("Width:");
-                ui.add(egui::DragValue::new(&mut self.window_width).range(640..=7680));
-                ui.label("Height:");
-                ui.add(egui::DragValue::new(&mut self.window_height).range(480..=4320));
-            });
-        });
-        
-        ui.add_space(8.0);
-        
-        // Input
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Input").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            ui.checkbox(&mut self.keyboard_mouse, "Keyboard & Mouse as Gamepad");
-            ui.label(egui::RichText::new("WASD = left stick, mouse = right stick, mouse buttons = triggers").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            
-            ui.horizontal(|ui| {
-                ui.label("Mouse Sensitivity:");
-                ui.add(egui::Slider::new(&mut self.mouse_sensitivity, 0.1..=5.0));
-            });
-        });
-        
-        ui.add_space(8.0);
-        
-        // Logging
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Logging").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            let log_levels = ["Trace", "Debug", "Info", "Warn", "Error"];
-            egui::ComboBox::from_label("Log Level")
-                .selected_text(log_levels[self.log_level])
-                .show_ui(ui, |ui| {
-                    for (i, level) in log_levels.iter().enumerate() {
-                        ui.selectable_value(&mut self.log_level, i, *level);
-                    }
-                });
-            ui.label(egui::RichText::new("Higher verbosity = more I/O (use Warn for performance)").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            
-            ui.checkbox(&mut self.log_to_stderr, "Log to stderr (console)");
-        });
-    }
-    
-    fn show_performance(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Performance");
-        ui.label("Shader/pipeline compilation settings");
-        ui.add_space(16.0);
-        
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Compilation").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            ui.horizontal(|ui| {
-                ui.label("Compile Threads:");
-                ui.add(egui::DragValue::new(&mut self.compile_threads).range(1..=16));
-            });
-            ui.label(egui::RichText::new("Number of threads for shader/pipeline compilation. Lower = less CPU/RAM usage, slower. Recommended: 4 for 8GB RAM, 8 for 16GB+").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            
-            ui.horizontal(|ui| {
-                ui.label("Max RAM %:");
-                ui.add(egui::Slider::new(&mut self.max_ram_percent, 50..=95));
-            });
-            ui.label(egui::RichText::new("Pause compilation when RAM usage exceeds this percentage. 0 = no limit.").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            
-            ui.horizontal(|ui| {
-                ui.label("Batch Size:");
-                ui.add(egui::DragValue::new(&mut self.batch_size).range(10..=500));
-            });
-            ui.label(egui::RichText::new("Number of PSOs to process per batch. Lower = less memory pressure.").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            
-            ui.horizontal(|ui| {
-                ui.label("Batch Delay (ms):");
-                ui.add(egui::DragValue::new(&mut self.batch_delay_ms).range(0..=5000));
-            });
-            ui.label(egui::RichText::new("Delay between batches in milliseconds. Higher = less CPU pressure, slower.").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            
-            ui.checkbox(&mut self.psa_cache, "PSO Cache (disk)");
-            ui.label(egui::RichText::new("Cache compiled PSOs to disk. First run is slow, subsequent runs are fast.").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            
-            ui.horizontal(|ui| {
-                ui.label("CPU Throttle %:");
-                ui.add(egui::Slider::new(&mut self.cpu_throttle, 0..=90));
-            });
-            ui.label(egui::RichText::new("Throttle CPU usage during compilation. 0 = no throttle, 50 = 50% throttle.").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-        });
-        
-        ui.add_space(16.0);
-        
-        // Memory info
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Memory").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            ui.label("Title Memory (MiB): 0 = auto (13824 for Series X)");
-            ui.label("UMA (MiB): 0 = auto (4095 for advanced)");
-            ui.label("PLS (MiB): 0 = auto (2048)");
-            ui.label(egui::RichText::new("Leave at 0 for automatic detection").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-        });
-    }
-    
-    fn show_audio(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Audio");
-        ui.label("Audio configuration");
-        ui.add_space(16.0);
-        
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Audio Engine").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            ui.checkbox(&mut self.audio_enabled, "Enable Audio");
-            ui.checkbox(&mut self.spatial_audio, "Spatial Audio (HRTF)");
-            
-            ui.horizontal(|ui| {
-                ui.label("Master Volume:");
-                ui.add(egui::Slider::new(&mut self.master_volume, 0.0..=1.0));
-            });
-            
-            let sample_rates = ["44100 Hz", "48000 Hz", "96000 Hz"];
-            egui::ComboBox::from_label("Sample Rate")
-                .selected_text(sample_rates[self.sample_rate])
-                .show_ui(ui, |ui| {
-                    for (i, sr) in sample_rates.iter().enumerate() {
-                        ui.selectable_value(&mut self.sample_rate, i, *sr);
-                    }
-                });
-            
-            ui.label(egui::RichText::new("XAudio2.9 with PCM/float voices, Opus (0x704F), XMA1/XMA2").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-        });
-    }
-    
-    fn show_network(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Network");
-        ui.label("Network and Xbox Live settings");
-        ui.add_space(16.0);
-        
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Xbox Live").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            ui.checkbox(&mut self.xbox_live_tokens, "Xbox Live Tokens");
-            ui.label(egui::RichText::new("If enabled, XSTL generates a placeholder token. Xbox Live servers will reject it (not a real token). Recommended: OFF for offline play.").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            
-            ui.add_space(8.0);
-            
-            ui.label(egui::RichText::new("Note: To use your real Xbox profile, you would need to implement OAuth authentication with Xbox Live. This is not currently supported (no emulator does this).").size(10.0).color(egui::Color32::from_rgb(255, 214, 10)));
-        });
-    }
-    
 
-    fn show_xbox_mode(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Xbox Mode for Desktop");
-        ui.label("Xbox Full Screen Experience (FSE) - Windows 11");
-        ui.add_space(16.0);
-        
-        if !self.xbox_mode_cached {
-            self.xbox_mode_info = Some(crate::ui::xbox_mode::XboxModeInfo::detect());
-            self.xbox_mode_cached = true;
-        }
-        let info = self.xbox_mode_info.clone().unwrap();
-        
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Status").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            
-            let status_color = match info.status {
-                crate::ui::xbox_mode::XboxModeStatus::Available => egui::Color32::from_rgb(48, 209, 88),
-                crate::ui::xbox_mode::XboxModeStatus::Active => egui::Color32::from_rgb(48, 209, 88),
-                crate::ui::xbox_mode::XboxModeStatus::NeedsInstall => egui::Color32::from_rgb(255, 214, 10),
-                _ => egui::Color32::from_rgb(255, 69, 58),
-            };
-            ui.label(egui::RichText::new(&info.message).color(status_color));
-            
-            ui.add_space(8.0);
-            ui.label(format!("Windows Build: {}", info.windows_build));
-            ui.label(format!("Xbox App: {}", if info.xbox_app_installed { "Installed" } else { "Not Installed" }));
-            ui.label(format!("FSE Available: {}", if info.fse_available { "Yes" } else { "No" }));
-        });
-        
-        ui.add_space(16.0);
-        
-        match info.status {
-            crate::ui::xbox_mode::XboxModeStatus::Available | crate::ui::xbox_mode::XboxModeStatus::Inactive => {
-                if ui.button(egui::RichText::new("🎮 Activate Xbox Mode").size(16.0)).clicked() {
-                    let _ = info.activate();
+    fn show_graphics(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            egui::RichText::new("Gráficos")
+                .size(self.theme.font_size_2xl)
+                .color(egui::Color32::WHITE)
+                .strong(),
+        );
+        ui.add_space(self.theme.spacing_md);
+
+        // Resolução
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgba_premultiplied(255, 255, 255, 10))
+            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_premultiplied(255, 255, 255, 18)))
+            .rounding(egui::Rounding::same(self.theme.radius_card))
+            .inner_margin(egui::Margin::symmetric(self.theme.spacing_xl, self.theme.spacing_lg))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width() - self.theme.spacing_2xl);
+                ui.label(egui::RichText::new("Resolução").size(self.theme.font_size_lg).color(egui::Color32::WHITE));
+                ui.add_space(self.theme.spacing_sm);
+                let res = ["1280×720", "1920×1080", "2560×1440", "3840×2160"];
+                ui.horizontal_wrapped(|ui| {
+                    for (i, r) in res.iter().enumerate() {
+                        let sel = self.resolution_idx == i;
+                        if ui.add(egui::Button::new(
+                            egui::RichText::new(*r).color(if sel { egui::Color32::WHITE } else { egui::Color32::from_rgb(155, 163, 178) })
+                        ).fill(if sel { egui::Color32::from_rgba_premultiplied(16, 200, 120, 40) } else { egui::Color32::from_rgba_premultiplied(255, 255, 255, 8) })
+                         .rounding(egui::Rounding::same(self.theme.radius_pill))).clicked() {
+                            self.resolution_idx = i;
+                        }
+                        ui.add_space(4.0);
+                    }
+                });
+            });
+
+        ui.add_space(self.theme.spacing_md);
+
+        // Ray tracing
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgba_premultiplied(255, 255, 255, 10))
+            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_premultiplied(255, 255, 255, 18)))
+            .rounding(egui::Rounding::same(self.theme.radius_card))
+            .inner_margin(egui::Margin::symmetric(self.theme.spacing_xl, self.theme.spacing_lg))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width() - self.theme.spacing_2xl);
+                ui.checkbox(&mut self.ray_tracing, "Ray Tracing");
+                ui.label(
+                    egui::RichText::new("Requer GPU com suporte a DXR. Recomendado para 8 GB+ VRAM.")
+                        .size(self.theme.font_size_xs)
+                        .color(egui::Color32::from_rgb(100, 108, 122)),
+                );
+            });
+
+        ui.add_space(self.theme.spacing_md);
+
+        // Upscaling
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgba_premultiplied(255, 255, 255, 10))
+            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_premultiplied(255, 255, 255, 18)))
+            .rounding(egui::Rounding::same(self.theme.radius_card))
+            .inner_margin(egui::Margin::symmetric(self.theme.spacing_xl, self.theme.spacing_lg))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width() - self.theme.spacing_2xl);
+                ui.label(egui::RichText::new("Upscaling").size(self.theme.font_size_lg).color(egui::Color32::WHITE));
+                ui.add_space(self.theme.spacing_sm);
+                let techs = ["FSR 4", "FSR 3.1", "DLSS", "XeSS", "Desligado"];
+                for (i, t) in techs.iter().enumerate() {
+                    let sel = self.upscaling_idx == i;
+                    ui.horizontal(|ui| {
+                        if ui.add(egui::Button::new(
+                            egui::RichText::new(*t).color(if sel { egui::Color32::WHITE } else { egui::Color32::from_rgb(155, 163, 178) })
+                        ).fill(if sel { egui::Color32::from_rgba_premultiplied(16, 200, 120, 40) } else { egui::Color32::from_rgba_premultiplied(255, 255, 255, 6) })
+                         .rounding(egui::Rounding::same(self.theme.radius_pill)).min_size(egui::vec2(160.0, 34.0))).clicked() {
+                            self.upscaling_idx = i;
+                        }
+                    });
                 }
-                ui.label(egui::RichText::new("Press Win+F11 to toggle, or click above").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-                ui.label(egui::RichText::new("When activated: Windows UI disappears, Xbox app opens (XSTL will close it and regain focus)").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            }
-            crate::ui::xbox_mode::XboxModeStatus::NeedsInstall => {
-                if ui.button(egui::RichText::new("📥 Install Xbox App").size(16.0)).clicked() {
-                    let _ = info.install_xbox_app();
-                }
-                ui.label(egui::RichText::new("Xbox app not found. Click to open Microsoft Store.").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            }
-            crate::ui::xbox_mode::XboxModeStatus::NotAvailable => {
-                ui.label(egui::RichText::new("Xbox Mode is not available on this system.").size(14.0).color(egui::Color32::from_rgb(255, 69, 58)));
-                ui.label(egui::RichText::new("Requires Windows 11 (build 26100+) and Xbox app installed.").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
-            }
-            crate::ui::xbox_mode::XboxModeStatus::Active => {
-                if ui.button(egui::RichText::new("⏹ Deactivate Xbox Mode").size(16.0)).clicked() {
-                    let _ = info.deactivate();
-                }
-                ui.label(egui::RichText::new("Xbox Mode is active. Press Win+F11 to toggle.").size(10.0).color(egui::Color32::from_rgb(48, 209, 88)));
-            }
-        }
-        
-        ui.add_space(16.0);
-        
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("Benefits").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            ui.label("• Windows UI disappears (saves resources)");
-            ui.label("• More stable and performant gaming");
-            ui.label("• Top-tier interface (Xbox-style)");
-            ui.label("• XSTL regains focus automatically");
-            ui.label("• Xbox app process is closed automatically");
-        });
+            });
+
+        ui.add_space(self.theme.spacing_md);
+
+        // Frame Generation
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgba_premultiplied(255, 255, 255, 10))
+            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_premultiplied(255, 255, 255, 18)))
+            .rounding(egui::Rounding::same(self.theme.radius_card))
+            .inner_margin(egui::Margin::symmetric(self.theme.spacing_xl, self.theme.spacing_lg))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width() - self.theme.spacing_2xl);
+                ui.checkbox(&mut self.frame_gen, "Frame Generation (MFG)");
+                ui.label(
+                    egui::RichText::new("Gera quadros extras via FSR/DLSS/XeSS. Requer tecnologia de upscaling ativa.")
+                        .size(self.theme.font_size_xs)
+                        .color(egui::Color32::from_rgb(100, 108, 122)),
+                );
+            });
+
+        ui.add_space(self.theme.spacing_xl);
+
+        // Nota honesta
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgba_premultiplied(255, 206, 32, 16))
+            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_premultiplied(255, 206, 32, 80)))
+            .rounding(egui::Rounding::same(self.theme.radius_sm))
+            .inner_margin(egui::Margin::symmetric(self.theme.spacing_md, self.theme.spacing_sm))
+            .show(ui, |ui| {
+                ui.label(
+                    egui::RichText::new("Nota: estas configurações ainda não são injetadas no jogo automaticamente.")
+                        .size(self.theme.font_size_xs)
+                        .color(egui::Color32::from_rgb(255, 206, 32)),
+                );
+            });
     }
-    
+
+    fn show_performance(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            egui::RichText::new("Performance")
+                .size(self.theme.font_size_2xl)
+                .color(egui::Color32::WHITE)
+                .strong(),
+        );
+        ui.add_space(self.theme.spacing_md);
+
+        let cards = [
+            ("Threads de compilação", "XSTL_COMPILE_THREADS (default 4)"),
+            ("Uso máximo de RAM", "XSTL_MAX_RAM_PERCENT (default 75%)"),
+            ("Workers de pipeline", "XSTL_PREPARE_WORKERS (hard cap 2)"),
+            ("Tamanho do batch", "XSTL_BATCH_SIZE (default 50)"),
+        ];
+        for (title, cmd) in cards {
+            egui::Frame::none()
+                .fill(egui::Color32::from_rgba_premultiplied(255, 255, 255, 8))
+                .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_premultiplied(255, 255, 255, 15)))
+                .rounding(egui::Rounding::same(self.theme.radius_card))
+                .inner_margin(egui::Margin::symmetric(self.theme.spacing_xl, self.theme.spacing_md))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width() - self.theme.spacing_2xl);
+                    ui.label(egui::RichText::new(title).size(self.theme.font_size_lg).color(egui::Color32::WHITE));
+                    ui.label(
+                        egui::RichText::new(cmd)
+                            .size(self.theme.font_size_xs)
+                            .color(egui::Color32::from_rgb(100, 108, 122))
+                            .family(egui::FontFamily::Monospace),
+                    );
+                });
+            ui.add_space(self.theme.spacing_sm);
+        }
+
+        ui.add_space(self.theme.spacing_md);
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgba_premultiplied(0, 120, 212, 14))
+            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_premultiplied(0, 120, 212, 70)))
+            .rounding(egui::Rounding::same(self.theme.radius_sm))
+            .inner_margin(egui::Margin::symmetric(self.theme.spacing_md, self.theme.spacing_sm))
+            .show(ui, |ui| {
+                ui.label(
+                    egui::RichText::new("A configure também via xstl.toml: [performance]")
+                        .size(self.theme.font_size_xs)
+                        .color(egui::Color32::from_rgb(140, 190, 240)),
+                );
+            });
+    }
+
+    fn show_profiles(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            egui::RichText::new("Perfis")
+                .size(self.theme.font_size_2xl)
+                .color(egui::Color32::WHITE)
+                .strong(),
+        );
+        ui.add_space(self.theme.spacing_md);
+        ui.label(
+            egui::RichText::new("Perfis são salvos localmente por título em %LOCALAPPDATA%\\xstl\\<title>\\.")
+                .size(self.theme.font_size_sm)
+                .color(egui::Color32::from_rgb(155, 163, 178)),
+        );
+        ui.add_space(self.theme.spacing_md);
+
+        ui.label(
+            egui::RichText::new("Em breve: gerenciamento completo de perfis de usuário.")
+                .size(self.theme.font_size_md)
+                .color(egui::Color32::from_rgb(255, 206, 32)),
+        );
+    }
+
+    fn show_settings(&mut self, ui: &mut egui::Ui) {
+        ui.label(
+            egui::RichText::new("Ajustes")
+                .size(self.theme.font_size_2xl)
+                .color(egui::Color32::WHITE)
+                .strong(),
+        );
+        ui.add_space(self.theme.spacing_md);
+
+        let info = XboxModeInfo::detect();
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgba_premultiplied(16, 200, 120, 10))
+            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_premultiplied(16, 200, 120, 50)))
+            .rounding(egui::Rounding::same(self.theme.radius_card))
+            .inner_margin(egui::Margin::symmetric(self.theme.spacing_xl, self.theme.spacing_lg))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width() - self.theme.spacing_2xl);
+                ui.label(egui::RichText::new("Xbox Mode (Full Screen Experience)").size(self.theme.font_size_lg).color(egui::Color32::WHITE));
+                ui.add_space(self.theme.spacing_sm);
+                ui.label(
+                    egui::RichText::new(&info.message)
+                        .size(self.theme.font_size_md)
+                        .color(egui::Color32::from_rgb(155, 163, 178)),
+                );
+                ui.add_space(self.theme.spacing_md);
+
+                let xbox = self
+                    .xbox_mode_info
+                    .as_ref()
+                    .map(|i| i.message.clone())
+                    .unwrap_or_else(|| info.message.clone());
+
+
+                let btn = egui::Button::new(
+                    egui::RichText::new("🟢 Ativar Xbox Mode (Win+F11)")
+                        .size(self.theme.font_size_md)
+                        .color(egui::Color32::WHITE),
+                )
+                .fill(egui::Color32::from_rgb(16, 124, 16))
+                .rounding(egui::Rounding::same(self.theme.radius_pill))
+                .min_size(egui::vec2(260.0, 40.0));
+                if ui.add(btn).clicked() {
+                    let _ = info.activate();
+                    self.status_text = Some((xbox, egui::Color32::GREEN));
+                }
+            });
+    }
+
     fn show_about(&mut self, ui: &mut egui::Ui) {
-        ui.heading("About XSTL");
-        ui.label("Xbox Series Translation Layer");
-        ui.add_space(16.0);
-        
-        ui.group(|ui| {
-            ui.label("Version: 0.1.0");
-            ui.label("License: GPL-3.0-or-later");
-            ui.label("Based on: XCL (xcl-dev/xcl)");
-            ui.label("GPU: AMD Radeon RX 7600 (8GB VRAM)");
-            ui.label("CPU: AMD/Intel (auto-detect)");
-            ui.label("RAM: 16 GB DDR4");
-        });
-        
-        ui.add_space(16.0);
-        
-        ui.group(|ui| {
-            ui.label(egui::RichText::new("References").size(14.0).color(egui::Color32::from_rgb(160, 160, 176)));
-            ui.add_space(4.0);
-            ui.label("• XCL (xcl-dev/xcl) — Xbox Series X|S → Windows");
-            ui.label("• OpenScarlett (OpenCommunityEdition) — Xbox Series X|S compat layer");
-            ui.label("• ScarlettX (Freminet) — Xbox Series X|S HLE emulator");
-            ui.label("• Xenia — Xbox 360 emulator");
-            ui.label("• OptiScaler — Universal upscaling wrapper");
-        });
-        
-        ui.add_space(16.0);
-        
-        ui.label(egui::RichText::new("XSTL does not contain any game files, Microsoft software, keys, or executables. You must provide your own copy of a game.").size(10.0).color(egui::Color32::from_rgb(96, 96, 112)));
+        ui.label(
+            egui::RichText::new("XSTL")
+                .size(self.theme.font_size_2xl)
+                .color(egui::Color32::WHITE)
+                .strong(),
+        );
+        ui.add_space(self.theme.spacing_xs);
+        ui.label(
+            egui::RichText::new("Xbox Series Translation Layer — v0.1.0")
+                .size(self.theme.font_size_md)
+                .color(egui::Color32::from_rgb(155, 163, 178)),
+        );
+        ui.add_space(self.theme.spacing_md);
+        ui.label(
+            egui::RichText::new("Camada de compatibilidade Xbox Series X|S → Windows, sem emulação de CPU.")
+                .size(self.theme.font_size_sm)
+                .color(egui::Color32::from_rgb(155, 163, 178)),
+        );
+        ui.add_space(self.theme.spacing_lg);
+
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgba_premultiplied(255, 255, 255, 8))
+            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_premultiplied(255, 255, 255, 15)))
+            .rounding(egui::Rounding::same(self.theme.radius_card))
+            .inner_margin(egui::Margin::symmetric(self.theme.spacing_xl, self.theme.spacing_md))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width() - self.theme.spacing_2xl);
+                ui.label(
+                    egui::RichText::new("Baseado no XCL (GPL-3.0). Com aviso de erros e stubs para recursos em construção.")
+                        .size(self.theme.font_size_sm)
+                        .color(egui::Color32::from_rgb(100, 108, 122)),
+                );
+            });
+
+        ui.add_space(self.theme.spacing_lg);
+        ui.label(
+            egui::RichText::new("XSTL não contém arquivos, código, ativos ou chaves de jogos nem da Microsoft.")
+                .size(self.theme.font_size_xs)
+                .color(egui::Color32::from_rgb(100, 108, 122)),
+        );
     }
 }
 
 pub fn run_ui() -> Result<(), eframe::Error> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1280.0, 720.0])
+            .with_inner_size([1360.0, 820.0])
             .with_title("XSTL — Xbox Series Translation Layer"),
         ..Default::default()
     };
-    
+
     eframe::run_native(
         "XSTL",
         options,
@@ -917,7 +685,8 @@ pub fn run_ui() -> Result<(), eframe::Error> {
 }
 
 fn dirs_home() -> std::path::PathBuf {
-    std::env::var("USERPROFILE").ok()
+    std::env::var("USERPROFILE")
+        .ok()
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from("C:\\"))
 }

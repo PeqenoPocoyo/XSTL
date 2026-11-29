@@ -451,8 +451,12 @@ pub fn wait_for_memory(wanted: &Wanted) -> MemorySlot {
         let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
         m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
         let need = (RESERVE_GB.load(Ordering::Relaxed) << 30) + ((WORKING.load(Ordering::Acquire) as u64) << 30);
-        let plenty = unsafe { GlobalMemoryStatusEx(&mut m) } == 0 || m.ullAvailPageFile >= need;
-        if plenty || start.elapsed().as_secs() >= 60 || (WORKING.load(Ordering::Acquire) < WANTED_AT_ONCE && wanted()) {
+        let ok = unsafe { GlobalMemoryStatusEx(&mut m) } != 0;
+        // physical RAM too (commit alone let a 16 GB PC page itself to a standstill): 3 GB + 1.5 GB per compile running
+        let need_phys = (3u64 << 30) + (WORKING.load(Ordering::Acquire) as u64) * (3u64 << 29);
+        let plenty = !ok || (m.ullAvailPageFile >= need && m.ullAvailPhys >= need_phys);
+        let phys_ok = !ok || m.ullAvailPhys >= (2u64 << 30);
+        if plenty || (phys_ok && (start.elapsed().as_secs() >= 60 || (WORKING.load(Ordering::Acquire) < WANTED_AT_ONCE && wanted()))) {
             WORKING.fetch_add(1, Ordering::AcqRel);
             return MemorySlot;
         }
