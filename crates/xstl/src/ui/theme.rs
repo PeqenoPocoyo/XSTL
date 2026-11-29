@@ -108,8 +108,8 @@ impl XstlTheme {
     /// Aplica o tema ao estilo do egui
     pub fn apply(&self, style: &mut egui::Style) {
         style.visuals.dark_mode = true;
-        style.visuals.panel_fill = egui::Color32::TRANSPARENT; // gradiente desenhado manualmente
-        style.visuals.window_fill = egui::Color32::TRANSPARENT;
+        style.visuals.panel_fill = egui::Color32::from_rgb(11, 14, 20);
+        style.visuals.window_fill = egui::Color32::from_rgb(11, 14, 20);
         style.visuals.faint_bg_color = egui::Color32::from_rgba_premultiplied(255, 255, 255, 14);
         style.visuals.extreme_bg_color = egui::Color32::from_rgba_premultiplied(0, 0, 0, 120);
         style.visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgba_premultiplied(255, 255, 255, 12);
@@ -126,31 +126,15 @@ impl XstlTheme {
         style.visuals.widgets.noninteractive.rounding = egui::Rounding::same(self.radius_sm);
     }
 
-    /// Desenha o fundo com gradiente vertical
+    /// Desenha o fundo com gradiente vertical (chamado pelo painel raiz)
     pub fn draw_background(&self, ctx: &egui::Context) {
-        let screen = ctx.screen_rect();
-        let top = egui::Color32::from_rgba_unmultiplied(self.bg_top[0], self.bg_top[1], self.bg_top[2], self.bg_top[3]);
-        let bottom = egui::Color32::from_rgba_unmultiplied(self.bg_bottom[0], self.bg_bottom[1], self.bg_bottom[2], self.bg_bottom[3]);
-
-        egui::Area::new("bg".into())
-            .fixed_pos(egui::pos2(0.0, 0.0))
-            .order(egui::Order::Background)
-            .show(ctx, |ui| {
-                let rect = egui::Rect::from_min_size(screen.min, screen.size());
-                let painter = ui.painter();
-                // Gradiente vertical
-                let mesh = egui::Mesh {
-                    indices: vec![0, 1, 2, 2, 3, 0],
-                    vertices: vec![
-                        egui::epaint::Vertex { pos: rect.left_top(), uv: egui::epaint::WHITE_UV, color: top },
-                        egui::epaint::Vertex { pos: rect.right_top(), uv: egui::epaint::WHITE_UV, color: top },
-                        egui::epaint::Vertex { pos: rect.right_bottom(), uv: egui::epaint::WHITE_UV, color: bottom },
-                        egui::epaint::Vertex { pos: rect.left_bottom(), uv: egui::epaint::WHITE_UV, color: bottom },
-                    ],
-                    texture_id: egui::TextureId::default(),
-                };
-                painter.add(egui::Shape::mesh(mesh));
-            });
+        // egui 0.29: a Area com Order::Background é renderizada ANTES dos painéis,
+        // mas se os panes são transparentes o gradiente aparece. O problema da tela
+        // preta é o fill transparente dos painéis somado a widgets invisíveis.
+        //
+        // Solução: usar um painel inteiro opaco (CentralPanel) com o gradiente,
+        // e dentro dele os demais painéis. Isso é feito no update() do app.
+        let _ = ctx;
     }
 
     /// Card de glass (borda arredondada, fundo translúcido, opcionalmente com glow)

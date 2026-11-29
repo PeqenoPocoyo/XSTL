@@ -195,7 +195,11 @@ impl eframe::App for EguiXstlApp {
 
         // Barra superior clean
         egui::TopBottomPanel::top("topbar")
-            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(24.0, 18.0)))
+            .frame(
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(13, 17, 24))
+                    .inner_margin(egui::Margin::symmetric(24.0, 18.0)),
+            )
             .show_separator_line(false)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -228,7 +232,11 @@ impl eframe::App for EguiXstlApp {
 
         // Navegação lateral estilo tiles
         egui::SidePanel::left("sidebar")
-            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(16.0, 20.0)))
+            .frame(
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(13, 17, 24))
+                    .inner_margin(egui::Margin::symmetric(16.0, 20.0)),
+            )
             .min_width(220.0)
             .show_separator_line(false)
             .show(ctx, |ui| {
@@ -249,7 +257,11 @@ impl eframe::App for EguiXstlApp {
 
         // Conteúdo principal com cards
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(28.0, 24.0)))
+            .frame(
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(11, 14, 20))
+                    .inner_margin(egui::Margin::symmetric(28.0, 24.0)),
+            )
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| match self.state {
                     UiState::Home => self.show_home(ui),
@@ -264,7 +276,11 @@ impl eframe::App for EguiXstlApp {
 
         // Rodapé de status
         egui::TopBottomPanel::bottom("statusbar")
-            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(24.0, 8.0)))
+            .frame(
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(13, 17, 24))
+                    .inner_margin(egui::Margin::symmetric(24.0, 8.0)),
+            )
             .show_separator_line(false)
             .show(ctx, |ui| {
                 if let Some((text, color)) = &self.status_text {
