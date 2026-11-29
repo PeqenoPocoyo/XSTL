@@ -147,11 +147,11 @@ impl Default for GraphicsConfig {
             effects_quality: QualityLevel::High,
             post_processing: QualityLevel::High,
             
-            ray_tracing: true,
-            rt_reflections: true,
-            rt_shadows: true,
-            rt_ambient_occlusion: true,
-            rt_global_illumination: true,
+            ray_tracing: false,  // Desativado por padrão (8GB VRAM)
+            rt_reflections: false,
+            rt_shadows: false,
+            rt_ambient_occlusion: false,
+            rt_global_illumination: false,
             
             upscaling: UpscalingConfig {
                 technology: UpscalingTech::Auto,
@@ -232,7 +232,7 @@ impl GraphicsConfig {
                 self.reflection_quality = QualityLevel::High;
                 self.effects_quality = QualityLevel::High;
                 self.post_processing = QualityLevel::High;
-                self.ray_tracing = true;
+                self.ray_tracing = false;  // Desativado por padrão (8GB VRAM)
                 self.advanced.anisotropic_filtering = 8;
                 self.advanced.msaa = 4;
                 self.advanced.taa = true;
@@ -250,8 +250,8 @@ impl GraphicsConfig {
                 self.reflection_quality = QualityLevel::Ultra;
                 self.effects_quality = QualityLevel::Ultra;
                 self.post_processing = QualityLevel::Ultra;
-                self.ray_tracing = true;
-                self.rt_reflections = true;
+                self.ray_tracing = false;  // Desativado por padrão (8GB VRAM)
+                self.rt_reflections = false;
                 self.rt_shadows = true;
                 self.rt_ambient_occlusion = true;
                 self.rt_global_illumination = true;
